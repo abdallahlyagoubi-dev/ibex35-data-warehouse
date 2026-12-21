@@ -1,0 +1,82 @@
+"""Synthetic test data in the same shape as the real sources.
+
+Used by the tests and by CI to build the dbt models without calling Yahoo or the ECB.
+None of these numbers are real market data.
+
+    python -m tests.synthetic --days 120     # load a synthetic history into raw.*
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import random
+from datetime import date, timedelta
+
+import pandas as pd
+
+
+def business_days(start: date, n: int) -> list[date]:
+    days, d = [], start
+    while len(days) < n:
+        if d.weekday() < 5:
+            days.append(d)
+        d += timedelta(days=1)
+    return days
+
+
+def yahoo_frame(days: list[date], seed: int = 0, start_price: float = 20.0) -> pd.DataFrame:
+    """What yfinance.download(..., auto_adjust=False, multi_level_index=False) returns."""
+    rng = random.Random(seed)
+    price, rows = start_price, []
+    for _ in days:
+        price *= math.exp(rng.gauss(0.0003, 0.015))
+        o = price * (1 + rng.uniform(-0.005, 0.005))
+        h, low = max(o, price) * 1.004, min(o, price) * 0.996
+        rows.append({"Adj Close": round(price * 0.97, 4), "Close": round(price, 4),
+                     "High": round(h, 4), "Low": round(low, 4), "Open": round(o, 4),
+                     "Volume": rng.randint(100_000, 5_000_000)})
+    frame = pd.DataFrame(rows, index=pd.DatetimeIndex(days, name="Date"))
+    frame.columns.name = "Price"
+    return frame
+
+
+def ecb_csv(days: list[date], currencies=("USD", "GBP", "CHF", "JPY")) -> str:
+    """Same columns as the ECB data API's format=csvdata."""
+    base = {"USD": 1.08, "GBP": 0.85, "CHF": 0.95, "JPY": 160.0}
+    lines = ["KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE,"
+             "OBS_STATUS,OBS_CONF,OBS_PRE_BREAK,OBS_COM,TIME_FORMAT,BREAKS,COMMENT_OBS,"
+             "COMPILING_ORG,DISS_ORG,TIME_PERIOD_UNIT"]
+    for ccy in currencies:
+        for i, d in enumerate(days):
+            rate = base[ccy] * (1 + 0.001 * math.sin(i / 5))
+            lines.append(f"EXR.D.{ccy}.EUR.SP00.A,D,{ccy},EUR,SP00,A,{d.isoformat()},"
+                         f"{rate:.4f},A,F,,,P1D,,,,,")
+    return "\n".join(lines) + "\n"
+
+
+def main() -> None:
+    from ibex_pipeline import db
+    from ibex_pipeline.config import Settings, load_symbols
+    from ibex_pipeline.fx import parse_csv
+    from ibex_pipeline.prices import normalize, to_rows
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--days", type=int, default=120)
+    parser.add_argument("--start", type=date.fromisoformat, default=date(2026, 6, 1))
+    args = parser.parse_args()
+
+    settings = Settings()
+    days = business_days(args.start, args.days)
+    with db.connect(settings.conninfo) as conn:
+        db.ensure_raw_schema(conn)
+        n = 0
+        for i, symbol in enumerate(load_symbols(settings.constituents_csv)):
+            frame = normalize(yahoo_frame(days, seed=i, start_price=5 + 3 * i))
+            n += db.upsert_prices(conn, to_rows(symbol, frame))
+        m = db.upsert_fx(conn, parse_csv(ecb_csv(days)))
+    print(f"synthetic data loaded: {n} prices, {m} fx rates, {days[0]} to {days[-1]}")
+
+
+if __name__ == "__main__":
+    main()

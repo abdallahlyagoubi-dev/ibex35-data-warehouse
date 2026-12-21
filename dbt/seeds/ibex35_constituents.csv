@@ -1,0 +1,36 @@
+symbol,ticker,company_name,sector,currency_code
+ACS.MC,ACS,ACS Actividades de Construcción y Servicios,Construction & Infrastructure,EUR
+ACX.MC,ACX,Acerinox,Basic Materials,EUR
+AENA.MC,AENA,Aena,Transport,EUR
+AMS.MC,AMS,Amadeus IT Group,Technology,EUR
+ANA.MC,ANA,Acciona,Construction & Infrastructure,EUR
+BBVA.MC,BBVA,Banco Bilbao Vizcaya Argentaria,Banking,EUR
+BKT.MC,BKT,Bankinter,Banking,EUR
+CABK.MC,CABK,CaixaBank,Banking,EUR
+CLNX.MC,CLNX,Cellnex Telecom,Telecommunications,EUR
+COL.MC,COL,Inmobiliaria Colonial,Real Estate,EUR
+ELE.MC,ELE,Endesa,Utilities,EUR
+ENG.MC,ENG,Enagás,Utilities,EUR
+FDR.MC,FDR,Fluidra,Industrials,EUR
+FER.MC,FER,Ferrovial,Construction & Infrastructure,EUR
+GRF.MC,GRF,Grifols,Healthcare,EUR
+IAG.MC,IAG,International Airlines Group,Transport,EUR
+IBE.MC,IBE,Iberdrola,Utilities,EUR
+IDR.MC,IDR,Indra Sistemas,Technology,EUR
+ITX.MC,ITX,Inditex,Consumer Retail,EUR
+LOG.MC,LOG,Logista,Industrials,EUR
+MAP.MC,MAP,Mapfre,Insurance,EUR
+MRL.MC,MRL,Merlin Properties,Real Estate,EUR
+MTS.MC,MTS,ArcelorMittal,Basic Materials,EUR
+NTGY.MC,NTGY,Naturgy Energy Group,Utilities,EUR
+PUIG.MC,PUIG,Puig Brands,Consumer Goods,EUR
+RED.MC,RED,Redeia Corporación,Utilities,EUR
+REP.MC,REP,Repsol,Oil & Gas,EUR
+ROVI.MC,ROVI,Laboratorios Farmacéuticos Rovi,Healthcare,EUR
+SAB.MC,SAB,Banco Sabadell,Banking,EUR
+SAN.MC,SAN,Banco Santander,Banking,EUR
+SCYR.MC,SCYR,Sacyr,Construction & Infrastructure,EUR
+SLR.MC,SLR,Solaria Energía y Medio Ambiente,Utilities,EUR
+TEF.MC,TEF,Telefónica,Telecommunications,EUR
+TRE.MC,TRE,Técnicas Reunidas,Oil & Gas,EUR
+UNI.MC,UNI,Unicaja Banco,Banking,EUR
