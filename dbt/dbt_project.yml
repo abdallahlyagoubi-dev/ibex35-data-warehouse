@@ -1,0 +1,45 @@
+name: ibex35
+version: "0.1.0"
+config-version: 2
+profile: ibex35
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  # Each incremental run rebuilds the fact table's last N days, the same window the
+  # loaders re-read, so corrections from Yahoo flow through to the warehouse.
+  lookback_days: 7
+  # How far back the blocking "missing trading days" test looks (calendar days).
+  recent_window_days: 14
+
+seeds:
+  ibex35:
+    +schema: seeds
+    ibex35_constituents:
+      +column_types:
+        symbol: text
+        ticker: text
+        company_name: text
+        sector: text
+        currency_code: char(3)
+    currencies:
+      +column_types:
+        currency_code: char(3)
+        currency_name: text
+
+models:
+  ibex35:
+    staging:
+      +schema: staging
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table

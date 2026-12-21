@@ -1,0 +1,20 @@
+version: 2
+
+models:
+  - name: stg_prices
+    description: Daily prices per symbol, one row per symbol and trade date.
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [symbol, trade_date]
+    columns:
+      - name: close_price
+        data_tests: [not_null]
+  - name: stg_fx_rates
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [currency_code, rate_date]
+    columns:
+      - name: units_per_eur
+        data_tests: [positive]

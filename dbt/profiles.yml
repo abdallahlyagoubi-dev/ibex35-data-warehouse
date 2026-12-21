@@ -1,0 +1,14 @@
+# Connection settings come from the environment (see .env.example), so the same profile
+# works in Docker, in CI and on a laptop.
+ibex35:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('WAREHOUSE_HOST', 'localhost') }}"
+      port: "{{ env_var('WAREHOUSE_PORT', '5433') | as_number }}"
+      user: "{{ env_var('WAREHOUSE_USER', 'ibex') }}"
+      password: "{{ env_var('WAREHOUSE_PASSWORD', 'ibex') }}"
+      dbname: "{{ env_var('WAREHOUSE_DB', 'ibex') }}"
+      schema: analytics
+      threads: 4
