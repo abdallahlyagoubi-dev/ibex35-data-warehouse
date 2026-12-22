@@ -119,6 +119,10 @@ company's full history when they differ.
 If it still fails, it's logged in `raw.load_log` and skipped, so one bad symbol doesn't block
 the other 34. If more than three fail, the run fails.
 
+**Slow ECB service.** The exchange rates come from the ECB's data API, which sometimes takes too
+long to answer. If it keeps failing, the loader uses the history file on the ECB's main website
+and keeps only the days it needs.
+
 **Half-finished days.** Before the market closes, today's "closing price" is just the latest
 trade, so today is only loaded from 18:00 Madrid time.
 
