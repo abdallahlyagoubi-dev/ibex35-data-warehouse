@@ -9,12 +9,12 @@ help:      ## Show this list
 
 up:        ## Build and start everything, then wait for the first run (loads the full history)
 	docker compose up -d --build --wait
-	@scripts/wait_for_run.sh
+	@bash scripts/wait_for_run.sh
 	@$(PSQL) < scripts/summary.sql
 
 run:       ## Run the pipeline now and wait for it (only new days are loaded)
 	@docker compose exec -T airflow airflow dags trigger ibex35_daily -r $(RUN_ID) >/dev/null 2>&1
-	@scripts/wait_for_run.sh $(RUN_ID)
+	@bash scripts/wait_for_run.sh $(RUN_ID)
 	@$(PSQL) < scripts/summary.sql
 
 status:    ## What's in the warehouse

@@ -8,13 +8,14 @@ DAG=ibex35_daily
 RUN_ID="${1:-}"
 TIMEOUT="${TIMEOUT:-2700}"
 AIRFLOW="${AIRFLOW:-docker compose exec -T airflow airflow}"
+PORT="$(sed -n 's/^AIRFLOW_HOST_PORT=//p' .env 2>/dev/null || true)"
 
 run_state() {  # prints "run_id state", or nothing if the run doesn't exist yet
   $AIRFLOW dags list-runs "$DAG" -o plain 2>/dev/null |
     awk -v dag="$DAG" -v id="$RUN_ID" '$1 == dag && (id == "" || $2 == id) {print $2, $3; exit}'
 }
 
-echo "Waiting for the pipeline run (follow it at http://localhost:${AIRFLOW_HOST_PORT:-8080})"
+echo "Waiting for the pipeline run (follow it at http://localhost:${PORT:-8080})"
 start=$SECONDS
 while true; do
   read -r id state <<<"$(run_state || true)" || true

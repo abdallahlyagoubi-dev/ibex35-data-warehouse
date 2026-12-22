@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # Airflow 3 with everything the DAG's tasks need: Java and the Postgres JDBC driver for Spark,
 # and two separate virtualenvs (pipeline + PySpark, and dbt) so their dependencies never
 # clash with Airflow's own. Works on Apple Silicon and Intel (the base image is multi-arch).

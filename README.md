@@ -9,27 +9,20 @@ runs it every weekday evening, and the whole thing starts with one command.
 
 ```mermaid
 flowchart LR
-    yahoo["Yahoo Finance<br/>daily prices"] --> lp
-    ecb["ECB<br/>exchange rates"] --> lf
+    yahoo["Yahoo Finance<br/>daily prices"] --> load
+    ecb["ECB<br/>exchange rates"] --> load
 
-    subgraph airflow["Airflow DAG: ibex35_daily, weekdays 19:00 Madrid"]
+    subgraph airflow["Airflow, every weekday at 19:00 Madrid time"]
         direction LR
-        lp["load_prices<br/>Python"] --> run["dbt_run"]
-        lf["load_fx_rates<br/>Python"] --> run
-        run --> test["dbt_test"]
-        test --> spark["spark_returns_volatility<br/>PySpark"]
+        load["Python<br/>incremental load"] --> raw[("raw<br/>as received")]
+        raw --> dbt["dbt<br/>build and test"]
+        dbt --> marts[("marts<br/>star schema")]
+        marts --> spark["PySpark<br/>returns, volatility"]
+        spark --> analytics[("analytics")]
     end
-
-    subgraph pg["Postgres warehouse"]
-        direction LR
-        raw[("raw")] --> staging[("staging")] --> marts[("marts<br/>star schema")] --> analytics[("analytics")]
-    end
-
-    lp -.-> raw
-    lf -.-> raw
-    run -.-> marts
-    spark -.-> analytics
 ```
+
+The cylinders are schemas in one Postgres database.
 
 ## Run it
 
