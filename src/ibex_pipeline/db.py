@@ -70,6 +70,9 @@ def connect(conninfo: str) -> psycopg.Connection:
 
 def ensure_raw_schema(conn: psycopg.Connection) -> None:
     with conn.cursor() as cur:
+        # The price and FX loaders start in parallel. On an empty database they would race to
+        # create the schema, which "if not exists" doesn't protect against, so take a lock.
+        cur.execute("select pg_advisory_xact_lock(hashtext('ibex_pipeline.raw_ddl'))")
         cur.execute(RAW_DDL)
     conn.commit()
 
@@ -99,6 +102,17 @@ def last_price_dates(conn: psycopg.Connection, symbols: Iterable[str]) -> dict[s
             "select symbol, max(trade_date) from raw.prices where symbol = any(%s) group by symbol",
             (list(symbols),))
         return dict(cur.fetchall())
+
+
+def stored_closes(conn: psycopg.Connection, symbol: str,
+                  since: date) -> dict[date, tuple[float, float]]:
+    """(close, adj_close) already loaded for a symbol, by trade date."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "select trade_date, close::float8, adj_close::float8 from raw.prices "
+            "where symbol = %s and trade_date >= %s and close is not null "
+            "and adj_close is not null", (symbol, since))
+        return {d: (c, a) for d, c, a in cur.fetchall()}
 
 
 def last_fx_date(conn: psycopg.Connection, currencies: Iterable[str]) -> date | None:

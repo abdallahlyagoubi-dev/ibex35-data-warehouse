@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 
 import numpy as np
 import pandas as pd
@@ -11,6 +11,7 @@ from ibex_pipeline import prices
 from tests.synthetic import business_days, yahoo_frame
 
 DAYS = business_days(date(2026, 1, 5), 20)
+FULL = yahoo_frame(DAYS, seed=6)
 
 
 def test_normalize_renames_and_drops_empty_rows():
@@ -59,6 +60,43 @@ def test_window_start(settings):
     assert prices.window_start(date(2026, 3, 10), settings) == date(2026, 3, 5)
 
 
+@pytest.mark.parametrize("now, expected", [
+    ("2026-12-22T10:00+01:00", date(2026, 12, 21)),  # market open: stop at yesterday
+    ("2026-12-22T19:00+01:00", date(2026, 12, 22)),  # after the close: today counts
+    ("2026-12-22T17:30+00:00", date(2026, 12, 22)),  # a UTC clock at 18:30 in Madrid
+])
+def test_an_open_session_is_not_loaded(now, expected):
+    assert prices.last_complete_session(datetime.fromisoformat(now)) == expected
+
+
+@pytest.mark.db
+def test_dividend_reloads_the_full_history(conn, settings):
+    requested = []
+    source = {"frame": FULL.loc[:str(DAYS[9])]}
+
+    def fake(symbol, start, end):
+        requested.append(start)
+        return source["frame"].loc[str(start):str(end)]
+
+    def load(day):
+        prices.load_prices(conn, settings, today=day, symbols=["SAN.MC"], downloader=fake,
+                           sleep=lambda s: None)
+
+    load(DAYS[9])
+    # A 2% dividend goes ex on day 11: Yahoo lowers every earlier adjusted close by 2%.
+    after = FULL.copy()
+    after.loc[:str(DAYS[9]), "Adj Close"] *= 0.98
+    source["frame"] = after
+    requested.clear()
+    load(DAYS[10])
+
+    assert requested == [date(2026, 1, 11), settings.history_start]
+    with conn.cursor() as cur:
+        cur.execute("select adj_close::float8 from raw.prices order by trade_date")
+        got = [r[0] for r in cur.fetchall()]
+    assert got == pytest.approx(after["Adj Close"].iloc[:11].tolist(), rel=1e-6)
+
+
 @pytest.mark.db
 def test_load_is_incremental_and_skips_failed_symbols(conn, settings):
     requested = []
@@ -67,8 +105,7 @@ def test_load_is_incremental_and_skips_failed_symbols(conn, settings):
         requested.append((symbol, start))
         if symbol == "BAD.MC":
             raise TimeoutError("timed out")
-        days = [d for d in DAYS if start <= d <= end]
-        return yahoo_frame(days, seed=len(symbol))
+        return FULL.loc[str(start):str(end)]
 
     first = prices.load_prices(conn, settings, today=DAYS[9], symbols=["SAN.MC", "BAD.MC"],
                                downloader=fake, sleep=lambda s: None)

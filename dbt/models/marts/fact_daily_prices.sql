@@ -19,10 +19,12 @@ with prices as (
     select *
     from {{ ref('stg_prices') }}
     {% if is_incremental() %}
-    -- Only the last few days are rebuilt on each run; older rows stay as they are.
+    -- Each run rebuilds the last few days, plus any row the loader has rewritten since the
+    -- last run (after a dividend or split it reloads that company's whole history).
     where trade_date >= (
         select coalesce(max(trade_date), '1900-01-01'::date) from {{ this }}
     ) - interval '{{ var("lookback_days") }} days'
+       or loaded_at > (select coalesce(max(loaded_at), '-infinity'::timestamptz) from {{ this }})
     {% endif %}
 ),
 

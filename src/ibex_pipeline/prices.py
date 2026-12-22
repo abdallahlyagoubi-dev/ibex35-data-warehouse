@@ -4,6 +4,11 @@ Each symbol is downloaded on its own, so one failure can't spoil the others:
 - a failed or empty download is retried with exponential backoff;
 - after the last retry the symbol is logged as failed in raw.load_log and skipped;
 - the run fails only if more than `max_failed_tickers` symbols are missing.
+
+Each run re-reads the last few days. After a dividend or a split Yahoo rewrites the whole
+adjusted history of that stock, so if the re-read days no longer match what is stored, the
+symbol's full history is reloaded. Otherwise old and new price bases would sit side by side
+and the join between them would look like a one-day return.
 """
 
 from __future__ import annotations
@@ -13,7 +18,9 @@ import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from functools import partial
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -24,6 +31,11 @@ log = logging.getLogger(__name__)
 
 COLUMNS = {"Open": "open", "High": "high", "Low": "low", "Close": "close",
            "Adj Close": "adj_close", "Volume": "volume"}
+
+
+MADRID = ZoneInfo("Europe/Madrid")
+SESSION_FINAL_HOUR = 18  # the closing auction ends around 17:35, Yahoo runs 15 minutes behind
+REBASE_TOLERANCE = 1e-4  # relative; well above float noise, below any real dividend
 
 
 class DownloadError(RuntimeError):
@@ -107,10 +119,26 @@ def window_start(last_loaded: date | None, settings: Settings) -> date:
     return max(settings.history_start, last_loaded - timedelta(days=settings.overlap_days))
 
 
+def last_complete_session(now: datetime) -> date:
+    """Today once the market has closed, else yesterday: an open session has no closing price."""
+    local = now.astimezone(MADRID)
+    return local.date() if local.hour >= SESSION_FINAL_HOUR else local.date() - timedelta(days=1)
+
+
+def is_rebased(frame: pd.DataFrame, stored: dict[date, tuple[float, float]]) -> bool:
+    """True if already-loaded days came back with a different close or adjusted close."""
+    for ts, close, adj in zip(frame.index, frame["close"], frame["adj_close"], strict=True):
+        old = stored.get(ts.date())
+        if old and any(not math.isclose(new, was, rel_tol=REBASE_TOLERANCE)
+                       for new, was in zip((close, adj), old, strict=True)):
+            return True
+    return False
+
+
 def load_prices(conn, settings: Settings, *, today: date | None = None,
                 symbols: list[str] | None = None, downloader=_yf_download,
                 sleep: Callable[[float], None] = time.sleep) -> LoadSummary:
-    today = today or date.today()
+    today = today or last_complete_session(datetime.now(MADRID))
     symbols = symbols or load_symbols(settings.constituents_csv)
     db.ensure_raw_schema(conn)
     last = db.last_price_dates(conn, symbols)
@@ -119,10 +147,16 @@ def load_prices(conn, settings: Settings, *, today: date | None = None,
 
     for i, symbol in enumerate(symbols):
         start = window_start(last.get(symbol), settings)
+        fetch = partial(fetch_history, symbol, end=today, retries=settings.download_retries,
+                        backoff=settings.retry_backoff_seconds, downloader=downloader, sleep=sleep)
         try:
-            frame = fetch_history(symbol, start, today, retries=settings.download_retries,
-                                  backoff=settings.retry_backoff_seconds,
-                                  downloader=downloader, sleep=sleep)
+            frame = fetch(start)
+            if start > settings.history_start and is_rebased(
+                    frame, db.stored_closes(conn, symbol, start)):
+                log.info("%s: past prices changed at the source (dividend or split), "
+                         "reloading its full history", symbol)
+                start = settings.history_start
+                frame = fetch(start)
         except DownloadError as exc:
             summary.failed[symbol] = str(exc)
             db.log_load(conn, run_id=run_id, source="yahoo", item=symbol, status="failed",
