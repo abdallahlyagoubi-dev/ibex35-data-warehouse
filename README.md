@@ -131,13 +131,13 @@ least half of the listed companies have a price.
 
 ## Tests
 
-dbt runs 41 checks on every load, and Spark only starts if they pass:
+dbt runs 42 checks on every load, and Spark only starts if they pass:
 
 - keys are unique and never null, and every fact row points to a real company, date and currency
 - no negative prices or volumes, and exchange rates above zero
 - one row per company per day
-- no missing trading days: in the last two weeks one to three gaps warn, more than three fail
-  the run; older gaps only warn
+- every company has prices, with no missing trading days in the last two weeks: up to three
+  companies with a problem warn, more than three fail the run; older gaps only warn
 
 The Python tests cover the loaders, the retry logic, dividends, and the return and volatility
 maths. CI runs all of it on synthetic data on every push. A second workflow, *Full stack*,

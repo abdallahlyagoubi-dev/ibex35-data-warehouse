@@ -26,6 +26,15 @@ jobs:
         run: make up
       - name: Run it again (incremental)
         run: make run
+      - name: The backup source for exchange rates answers too
+        run: |
+          docker compose exec -T airflow /opt/pipeline-venv/bin/python -c "
+          from datetime import date, timedelta
+          from ibex_pipeline.fx import fetch_rates_from_file
+          end = date.today()
+          rows = fetch_rates_from_file(('USD', 'GBP', 'CHF', 'JPY'), end - timedelta(days=30), end)
+          print(len(rows), 'rates, for example', rows[0])
+          assert len(rows) >= 40"
       - name: Test suite inside the container
         run: make test
       - name: Logs
