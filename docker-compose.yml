@@ -1,0 +1,83 @@
+# docker compose up -d --build starts the warehouse and Airflow, and Airflow starts the first
+# pipeline run by itself, which loads the full history.
+# Airflow: http://localhost:8080   Warehouse: localhost:5433 (ibex / ibex)
+# Every setting has a default; copy .env.example to .env to change any of them.
+name: ibex35
+
+x-warehouse: &warehouse-conn
+  WAREHOUSE_HOST: warehouse
+  WAREHOUSE_PORT: "5432"
+  WAREHOUSE_DB: ${WAREHOUSE_DB:-ibex}
+  WAREHOUSE_USER: ${WAREHOUSE_USER:-ibex}
+  WAREHOUSE_PASSWORD: ${WAREHOUSE_PASSWORD:-ibex}
+
+services:
+  warehouse:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${WAREHOUSE_DB:-ibex}
+      POSTGRES_USER: ${WAREHOUSE_USER:-ibex}
+      POSTGRES_PASSWORD: ${WAREHOUSE_PASSWORD:-ibex}
+    ports: ["${WAREHOUSE_HOST_PORT:-5433}:5432"]
+    volumes:
+      - warehouse-data:/var/lib/postgresql/data
+      - ./docker/warehouse-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  airflow-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: airflow
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+    volumes:
+      - airflow-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  airflow:
+    build:
+      context: .
+      dockerfile: docker/airflow.Dockerfile
+    image: ibex35-airflow:latest
+    command: standalone
+    restart: unless-stopped
+    user: "${AIRFLOW_UID:-50000}:0"
+    depends_on:
+      warehouse: {condition: service_healthy}
+      airflow-db: {condition: service_healthy}
+    environment:
+      <<: *warehouse-conn
+      HISTORY_START: ${HISTORY_START:-2015-01-01}
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow-db:5432/airflow
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: Europe/Madrid
+      # Local only: no login screen. Don't expose this container to a network.
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+    ports: ["${AIRFLOW_HOST_PORT:-8080}:8080"]
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./src:/opt/ibex/src
+      - ./dbt:/opt/ibex/dbt
+      - ./tests:/opt/ibex/tests
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 30
+
+volumes:
+  warehouse-data:
+  airflow-db-data:
