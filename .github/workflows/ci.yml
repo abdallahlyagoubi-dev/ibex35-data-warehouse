@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  WAREHOUSE_HOST: localhost
+  WAREHOUSE_PORT: "5433"
+
+jobs:
+  # Unit tests, then the dbt models and the Spark job on synthetic data (no calls to
+  # Yahoo or the ECB, so a source being down can't break the build).
+  pipeline:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ibex
+          POSTGRES_PASSWORD: ibex
+          POSTGRES_DB: ibex
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ibex" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install
+        run: |
+          pip install -e ".[dev]"
+          python -m venv /tmp/dbt && /tmp/dbt/bin/pip install -q dbt-core==1.12.8 dbt-postgres==1.11.0
+      - name: Lint
+        run: ruff check src tests airflow
+      - name: Tests
+        run: |
+          PGPASSWORD=ibex psql -h localhost -p 5433 -U ibex -d ibex -c "create database ibex_test"
+          pytest -q
+      - name: First load, full dbt build
+        run: |
+          python -m tests.synthetic --start 2026-01-05 --days 200
+          /tmp/dbt/bin/dbt build --project-dir dbt --profiles-dir dbt
+      - name: More days, incremental dbt build
+        run: |
+          python -m tests.synthetic --start 2026-01-05 --days 210
+          /tmp/dbt/bin/dbt build --project-dir dbt --profiles-dir dbt
+      - name: Spark returns and volatility
+        run: python -m ibex_pipeline returns
+
+  dag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install Airflow with its official constraints
+        run: >
+          pip install "apache-airflow==3.4.1" apache-airflow-providers-standard pytest
+          --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.12.txt"
+      - name: The DAG loads and its tasks are in the right order
+        run: pytest -q airflow/tests
+        env:
+          AIRFLOW__CORE__LOAD_EXAMPLES: "False"

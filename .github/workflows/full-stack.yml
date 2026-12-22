@@ -1,0 +1,36 @@
+# The real thing: builds the Docker image, starts the whole stack and runs the DAG against
+# live Yahoo Finance and ECB data, then runs it again to check the incremental load.
+name: Full stack
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "dbt/**", "airflow/**", "docker/**", "docker-compose.yml",
+            "scripts/**", "Makefile", "pyproject.toml", ".github/workflows/full-stack.yml"]
+  schedule:
+    - cron: "23 20 * * 6"   # every Saturday, so a change at Yahoo or the ECB gets noticed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HISTORY_START: "2023-01-01"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build, start and run the pipeline once
+        run: make up
+      - name: Run it again (incremental)
+        run: make run
+      - name: Test suite inside the container
+        run: make test
+      - name: Logs
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 200 airflow
+          docker compose exec -T airflow sh -c 'find /opt/airflow/logs -name "*.log" | xargs tail -n 80'
