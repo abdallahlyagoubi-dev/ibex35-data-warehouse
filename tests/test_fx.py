@@ -63,7 +63,9 @@ def test_load_fx_is_incremental(conn, settings):
 
     assert fx.load_fx(conn, settings, today=DAYS[4], get=get) == 4 * 5
     fx.load_fx(conn, settings, today=DAYS[-1], get=get)
-    assert windows == ["2026-01-05", "2026-01-05"]  # last date 9 Jan minus 5 days, floored
+    # First load: 10 days before the price history, so its first days always have a rate.
+    # Second: last date 9 Jan minus 5 days, floored to the start of the history.
+    assert windows == ["2025-12-26", "2026-01-05"]
     with conn.cursor() as cur:
         cur.execute("select count(*) from raw.fx_rates")
         assert cur.fetchone()[0] == 4 * 10

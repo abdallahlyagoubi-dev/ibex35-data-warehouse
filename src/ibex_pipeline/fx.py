@@ -24,6 +24,12 @@ log = logging.getLogger(__name__)
 ECB_URL = "https://data-api.ecb.europa.eu/service/data/EXR/D.{currencies}.EUR.SP00.A"
 
 
+# The first load starts this many days before the first price. The ECB doesn't publish on
+# holidays and weekends, so a price on one of the first days (1 January, say) needs a rate
+# from before the price history begins.
+LEAD_DAYS = 10
+
+
 class FxDownloadError(RuntimeError):
     pass
 
@@ -65,7 +71,7 @@ def load_fx(conn, settings: Settings, *, today: date | None = None, get: Callabl
     today = today or date.today()
     db.ensure_raw_schema(conn)
     last = db.last_fx_date(conn, settings.fx_currencies)
-    start = (settings.history_start if last is None
+    start = (settings.history_start - timedelta(days=LEAD_DAYS) if last is None
              else max(settings.history_start, last - timedelta(days=settings.overlap_days)))
     run_id = db.new_run_id("fx")
     item = "+".join(settings.fx_currencies)
