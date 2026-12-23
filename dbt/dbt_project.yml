@@ -19,6 +19,13 @@ vars:
   lookback_days: 7
   # How far back the blocking "missing trading days" test looks (calendar days).
   recent_window_days: 14
+  # Fail when the newest price is older than this, or the newest exchange rate is further
+  # behind the newest price than this (calendar days).
+  max_price_age_days: 6
+  max_rate_lag_days: 5
+
+on-run-start: "{{ create_test_results_table() }}"
+on-run-end: "{{ save_test_results(results) }}"
 
 seeds:
   ibex35:

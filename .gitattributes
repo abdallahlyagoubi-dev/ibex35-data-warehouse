@@ -1,0 +1,2 @@
+# Count the dbt models and tests in the language statistics (GitHub skips SQL by default).
+*.sql linguist-detectable=true

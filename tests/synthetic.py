@@ -3,7 +3,7 @@
 Used by the tests and by CI to build the dbt models without calling Yahoo or the ECB.
 None of these numbers are real market data.
 
-    python -m tests.synthetic --days 120     # load a synthetic history into raw.*
+    python -m tests.synthetic --start 2026-01-05     # from that day to today, into raw.*
 """
 
 from __future__ import annotations
@@ -23,6 +23,11 @@ def business_days(start: date, n: int) -> list[date]:
             days.append(d)
         d += timedelta(days=1)
     return days
+
+
+def business_days_between(start: date, end: date) -> list[date]:
+    days = (start + timedelta(days=i) for i in range((end - start).days + 1))
+    return [d for d in days if d.weekday() < 5]
 
 
 def yahoo_frame(days: list[date], seed: int = 0, start_price: float = 20.0) -> pd.DataFrame:
@@ -62,12 +67,12 @@ def main() -> None:
     from ibex_pipeline.prices import normalize, to_rows
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--days", type=int, default=120)
-    parser.add_argument("--start", type=date.fromisoformat, default=date(2026, 6, 1))
+    parser.add_argument("--start", type=date.fromisoformat, required=True)
+    parser.add_argument("--end", type=date.fromisoformat, default=date.today())
     args = parser.parse_args()
 
     settings = Settings()
-    days = business_days(args.start, args.days)
+    days = business_days_between(args.start, args.end)
     with db.connect(settings.conninfo) as conn:
         db.ensure_raw_schema(conn)
         n = 0

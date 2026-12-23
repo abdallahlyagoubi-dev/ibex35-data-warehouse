@@ -51,11 +51,11 @@ jobs:
           pytest -q
       - name: First load, full dbt build
         run: |
-          python -m tests.synthetic --start 2026-01-05 --days 200
+          python -m tests.synthetic --start "$(date -d '300 days ago' +%F)" --end "$(date -d '3 days ago' +%F)"
           /tmp/dbt/bin/dbt build --project-dir dbt --profiles-dir dbt
       - name: More days, incremental dbt build
         run: |
-          python -m tests.synthetic --start 2026-01-05 --days 210
+          python -m tests.synthetic --start "$(date -d '300 days ago' +%F)"
           /tmp/dbt/bin/dbt build --project-dir dbt --profiles-dir dbt
       - name: Spark returns and volatility
         run: python -m ibex_pipeline returns

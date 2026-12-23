@@ -9,16 +9,16 @@ help:      ## Show this list
 
 up:        ## Build and start everything, then wait for the first run (loads the full history)
 	docker compose up -d --build --wait
-	@bash scripts/wait_for_run.sh
-	@$(PSQL) < scripts/summary.sql
+	@bash scripts/wait_for_run.sh || { $(PSQL) < scripts/checks.sql; exit 1; }
+	@cat scripts/summary.sql scripts/checks.sql | $(PSQL)
 
 run:       ## Run the pipeline now and wait for it (only new days are loaded)
 	@docker compose exec -T airflow airflow dags trigger ibex35_daily -r $(RUN_ID) >/dev/null 2>&1
-	@bash scripts/wait_for_run.sh $(RUN_ID)
-	@$(PSQL) < scripts/summary.sql
+	@bash scripts/wait_for_run.sh $(RUN_ID) || { $(PSQL) < scripts/checks.sql; exit 1; }
+	@cat scripts/summary.sql scripts/checks.sql | $(PSQL)
 
-status:    ## What's in the warehouse
-	@$(PSQL) < scripts/summary.sql
+status:    ## What's in the warehouse, and the latest data checks
+	@cat scripts/summary.sql scripts/checks.sql | $(PSQL)
 
 test:      ## Run the test suite inside the container, against a separate database
 	docker compose exec -T -w /opt/ibex airflow /opt/pipeline-venv/bin/python -m pytest -q -p no:cacheprovider

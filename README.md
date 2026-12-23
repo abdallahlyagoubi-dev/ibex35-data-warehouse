@@ -1,6 +1,7 @@
 # IBEX 35 Market Data Warehouse
 
 [![CI](https://github.com/abdallahlyagoubi-dev/ibex35-data-warehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/abdallahlyagoubi-dev/ibex35-data-warehouse/actions/workflows/ci.yml)
+[![Full stack on real data](https://github.com/abdallahlyagoubi-dev/ibex35-data-warehouse/actions/workflows/full-stack.yml/badge.svg)](https://github.com/abdallahlyagoubi-dev/ibex35-data-warehouse/actions/workflows/full-stack.yml)
 
 A daily ELT pipeline for the Spanish stock market. It loads prices for the 35 companies in the
 IBEX 35 and the European Central Bank's exchange rates into Postgres, models them as a star
@@ -24,6 +25,25 @@ flowchart LR
 
 The cylinders are schemas in one Postgres database.
 
+This is what a run printed on 22 December 2026, on real data:
+
+```
+ companies | daily_prices | first_day  |  last_day
+-----------+--------------+------------+------------
+        35 |       104099 | 2015-01-02 | 2026-12-22
+
+Most volatile companies (annualised, last 20 trading days)
+           company_name           | trade_date | adj_close_eur | return_pct | volatility_20d_pct
+----------------------------------+------------+---------------+------------+--------------------
+ Logista                          | 2026-12-22 |         37.06 |       2.66 |               43.9
+ Solaria Energía y Medio Ambiente | 2026-12-22 |         14.15 |      -0.25 |               43.5
+ Grifols                          | 2026-12-22 |          9.69 |      -0.08 |               41.3
+ ArcelorMittal                    | 2026-12-22 |         56.26 |       0.32 |               33.6
+ Técnicas Reunidas                | 2026-12-22 |         34.80 |      -0.29 |               33.3
+```
+
+Logista leads because it fell 9.2% the day before, when Altria ruled out a bid for it.
+
 ## Run it
 
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Mac or Windows) or
@@ -44,7 +64,7 @@ Java, then every company's prices since 2015.
 | Airflow | http://localhost:8080 (no login, it's only for your machine) |
 | Warehouse | `localhost:5433`, database, user and password `ibex` |
 | `make run` | run the pipeline now; only new days are loaded |
-| `make status` | what's in the warehouse |
+| `make status` | what's in the warehouse, and the latest data checks |
 | `make psql` | a SQL prompt |
 | `make test` | the test suite, against a separate database |
 | `make down` / `make reset` | stop / stop and delete the data |
@@ -123,6 +143,10 @@ the other 34. If more than three fail, the run fails.
 long to answer. If it keeps failing, the loader uses the history file on the ECB's main website
 and keeps only the days it needs.
 
+**Data that stops updating.** If Yahoo keeps answering with old prices, nothing looks broken:
+the rows are complete and valid, just old. So the newest price is compared with today's date, and
+the newest exchange rate with the newest price, and the run fails when either falls behind.
+
 **Half-finished days.** Before the market closes, today's "closing price" is just the latest
 trade, so today is only loaded from 18:00 Madrid time.
 
@@ -131,13 +155,17 @@ least half of the listed companies have a price.
 
 ## Tests
 
-dbt runs 42 checks on every load, and Spark only starts if they pass:
+dbt runs 44 checks on every load, and Spark only starts if they pass:
 
 - keys are unique and never null, and every fact row points to a real company, date and currency
 - no negative prices or volumes, and exchange rates above zero
 - one row per company per day
 - every company has prices, with no missing trading days in the last two weeks: up to three
   companies with a problem warn, more than three fail the run; older gaps only warn
+- prices and exchange rates are up to date
+
+Every result is kept in `quality.test_results`, and each run ends by printing the checks that
+warned or failed, so a warning doesn't stay buried in the Airflow logs.
 
 The Python tests cover the loaders, the retry logic, dividends, and the return and volatility
 maths. CI runs all of it on synthetic data on every push. A second workflow, *Full stack*,
