@@ -26,10 +26,13 @@ def spark():
     session.stop()
 
 
-def _prices(spark, closes, symbol="SAN.MC"):
+def _prices(spark, closes, symbol="SAN.MC", per_eur=None):
     start = date(2026, 1, 5)
-    rows = [(symbol, start + timedelta(days=i), float(c)) for i, c in enumerate(closes)]
-    return spark.createDataFrame(rows, "symbol string, trade_date date, adj_close_price double")
+    per_eur = per_eur or [1.0] * len(closes)
+    rows = [(symbol, start + timedelta(days=i), float(c), float(r))
+            for i, (c, r) in enumerate(zip(closes, per_eur, strict=True))]
+    return spark.createDataFrame(
+        rows, "symbol string, trade_date date, adj_close_price double, local_per_eur double")
 
 
 def test_daily_and_log_returns(spark):
@@ -39,6 +42,19 @@ def test_daily_and_log_returns(spark):
     assert rows[1].daily_return == pytest.approx(0.10)
     assert rows[2].daily_return == pytest.approx(-0.10)
     assert rows[1].log_return == pytest.approx(math.log(1.1))
+
+
+def test_return_in_euros_includes_the_currency_move(spark):
+    # The share gains 10% in dollars while the dollar loses value (1.00 to 1.10 USD per EUR), so
+    # a euro investor ends up where they started.
+    us = _prices(spark, [100, 110], symbol="AAPL", per_eur=[1.00, 1.10])
+    last = compute_returns(us, windows=(2,)).orderBy("trade_date").collect()[-1]
+    assert last.daily_return == pytest.approx(0.10)
+    assert last.daily_return_eur == pytest.approx(0.0, abs=1e-12)
+
+    spain = compute_returns(_prices(spark, [100, 110]), windows=(2,)).orderBy("trade_date")
+    last = spain.collect()[-1]
+    assert last.daily_return_eur == last.daily_return  # already in euros
 
 
 def test_volatility_is_null_until_the_window_is_full_then_annualised(spark):

@@ -2,26 +2,40 @@
 \pset footer off
 \echo
 \echo Warehouse
-select count(distinct company_key) as companies,
-       count(*)                    as daily_prices,
-       min(trade_date)             as first_day,
-       max(trade_date)             as last_day
-from marts.fact_daily_prices;
+select m.market_name                  as market,
+       m.index_name                   as index,
+       count(distinct f.company_key)  as companies,
+       count(*)                       as daily_prices,
+       min(f.trade_date)              as first_day,
+       max(f.trade_date)              as last_day
+from marts.fact_daily_prices f
+join marts.dim_company c using (company_key)
+join marts.dim_market m using (market_key)
+group by m.market_name, m.index_name
+order by m.market_name;
 
-\echo Most volatile companies (annualised, last 20 trading days)
-select c.company_name,
-       r.trade_date,
-       round(r.adj_close_price::numeric, 2)       as adj_close_eur,
-       round(100 * r.daily_return::numeric, 2)    as return_pct,
-       round(100 * r.volatility_20d::numeric, 1)  as volatility_20d_pct
-from analytics.daily_returns r
-join marts.dim_company c using (symbol)
-where r.trade_date = (select max(trade_date) from analytics.daily_returns)
-order by r.volatility_20d desc nulls last
-limit 5;
+\echo Most volatile companies in each market (annualised, last 20 trading days)
+with ranked as (
+    select c.market_code, c.company_name, r.*,
+           row_number() over (partition by c.market_code
+                              order by r.trade_date desc, r.volatility_20d desc nulls last) as place
+    from analytics.daily_returns r
+    join marts.dim_company c using (symbol)
+)
+select market_code                              as market,
+       company_name,
+       trade_date,
+       round(adj_close_price::numeric, 2)       as adj_close,
+       round(100 * daily_return::numeric, 2)    as return_pct,
+       round(100 * daily_return_eur::numeric, 2) as return_eur_pct,
+       round(100 * volatility_20d::numeric, 1)  as volatility_20d_pct
+from ranked
+where place <= 3
+order by market_code, place;
 
-\echo Downloads that failed in the latest load (none is good)
+\echo Companies whose latest download failed (none is good)
 select item, error
-from raw.load_log
+from (select distinct on (source, item) * from raw.load_log
+      order by source, item, id desc) as latest
 where status = 'failed'
-  and run_id = (select run_id from raw.load_log where source = 'yahoo' order by id desc limit 1);
+order by item;

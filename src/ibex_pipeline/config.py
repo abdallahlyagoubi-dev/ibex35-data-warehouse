@@ -7,9 +7,10 @@ import os
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CONSTITUENTS = REPO_ROOT / "dbt" / "seeds" / "ibex35_constituents.csv"
+SEEDS = REPO_ROOT / "dbt" / "seeds"  # dbt loads the same files, so the two can't disagree
 
 
 def _env(name: str, default: str) -> str:
@@ -31,14 +32,15 @@ class Settings:
         default_factory=lambda: date.fromisoformat(_env("HISTORY_START", "2015-01-01")))
     overlap_days: int = field(default_factory=lambda: int(_env("OVERLAP_DAYS", "5")))
 
-    constituents_csv: Path = field(
-        default_factory=lambda: Path(_env("CONSTITUENTS_CSV", str(DEFAULT_CONSTITUENTS))))
+    companies_csv: Path = SEEDS / "companies.csv"
+    markets_csv: Path = SEEDS / "markets.csv"
     fx_currencies: tuple[str, ...] = field(default_factory=lambda: tuple(
         c.strip().upper() for c in _env("FX_CURRENCIES", "USD,GBP,CHF,JPY").split(",")
         if c.strip()))
 
     # Failed downloads: retried with exponential backoff, then logged and skipped. The run
-    # only fails when more tickers than this are missing, so one bad symbol can't block 34.
+    # only fails when more of a market's tickers than this are missing, so one bad symbol
+    # can't block the others.
     download_retries: int = field(default_factory=lambda: int(_env("DOWNLOAD_RETRIES", "3")))
     retry_backoff_seconds: float = field(
         default_factory=lambda: float(_env("RETRY_BACKOFF_SECONDS", "5")))
@@ -56,10 +58,28 @@ class Settings:
         return f"jdbc:postgresql://{self.host}:{self.port}/{self.dbname}"
 
 
-def load_symbols(path: Path) -> list[str]:
-    """Yahoo Finance symbols (e.g. SAN.MC) from the constituents seed, which dbt also loads."""
+@dataclass(frozen=True)
+class Market:
+    code: str
+    currency: str
+    timezone: ZoneInfo
+    close_final_hour: int  # local hour from which today's closing price is final
+
+
+def _read_csv(path: Path) -> list[dict[str, str]]:
     with open(path, newline="", encoding="utf-8") as f:
-        symbols = [row["symbol"].strip() for row in csv.DictReader(f) if row["symbol"].strip()]
+        return list(csv.DictReader(f))
+
+
+def load_markets(path: Path) -> dict[str, Market]:
+    return {row["market_code"]: Market(row["market_code"], row["currency_code"],
+                                       ZoneInfo(row["timezone"]), int(row["close_final_hour"]))
+            for row in _read_csv(path)}
+
+
+def load_symbols(path: Path, market_code: str) -> list[str]:
+    """Yahoo Finance symbols (e.g. SAN.MC, BRK-B) of one market's companies."""
+    symbols = [row["symbol"] for row in _read_csv(path) if row["market_code"] == market_code]
     if not symbols:
-        raise ValueError(f"no symbols in {path}")
+        raise ValueError(f"no companies for market {market_code} in {path}")
     return symbols

@@ -25,9 +25,14 @@ def business_days(start: date, n: int) -> list[date]:
     return days
 
 
-def business_days_between(start: date, end: date) -> list[date]:
+# A few made-up closures (month, day), different per market like the real calendars.
+HOLIDAYS = {"ES": {(4, 6), (5, 1), (8, 17)}, "US": {(7, 3), (9, 7), (11, 26)}}
+
+
+def business_days_between(start: date, end: date, market: str = "") -> list[date]:
     days = (start + timedelta(days=i) for i in range((end - start).days + 1))
-    return [d for d in days if d.weekday() < 5]
+    closed = HOLIDAYS.get(market, set())
+    return [d for d in days if d.weekday() < 5 and (d.month, d.day) not in closed]
 
 
 def yahoo_frame(days: list[date], seed: int = 0, start_price: float = 20.0) -> pd.DataFrame:
@@ -62,7 +67,7 @@ def ecb_csv(days: list[date], currencies=("USD", "GBP", "CHF", "JPY")) -> str:
 
 def main() -> None:
     from ibex_pipeline import db
-    from ibex_pipeline.config import Settings, load_symbols
+    from ibex_pipeline.config import Settings, load_markets, load_symbols
     from ibex_pipeline.fx import parse_csv
     from ibex_pipeline.prices import normalize, to_rows
 
@@ -72,15 +77,19 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = Settings()
-    days = business_days_between(args.start, args.end)
+    ecb_days = business_days_between(args.start, args.end)
     with db.connect(settings.conninfo) as conn:
         db.ensure_raw_schema(conn)
         n = 0
-        for i, symbol in enumerate(load_symbols(settings.constituents_csv)):
-            frame = normalize(yahoo_frame(days, seed=i, start_price=5 + 3 * i))
-            n += db.upsert_prices(conn, to_rows(symbol, frame))
-        m = db.upsert_fx(conn, parse_csv(ecb_csv(days)))
-    print(f"synthetic data loaded: {n} prices, {m} fx rates, {days[0]} to {days[-1]}")
+        for market in load_markets(settings.markets_csv).values():
+            days = business_days_between(args.start, args.end, market.code)
+            if market.code == "US":
+                days = [d for d in days if d < args.end]  # a day behind Spain, like the real run
+            for i, symbol in enumerate(load_symbols(settings.companies_csv, market.code)):
+                frame = normalize(yahoo_frame(days, seed=i, start_price=5 + 3 * i))
+                n += db.upsert_prices(conn, to_rows(symbol, frame, market.currency))
+        m = db.upsert_fx(conn, parse_csv(ecb_csv(ecb_days)))
+    print(f"synthetic data loaded: {n} prices, {m} fx rates, {args.start} to {args.end}")
 
 
 if __name__ == "__main__":

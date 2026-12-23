@@ -1,0 +1,3 @@
+market_code,market_name,index_name,currency_code,timezone,close_final_hour
+ES,Spain,IBEX 35,EUR,Europe/Madrid,18
+US,United States,S&P 100,USD,America/New_York,17

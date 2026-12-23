@@ -1,0 +1,137 @@
+symbol,ticker,company_name,market_code,sector
+ACS.MC,ACS,ACS Actividades de Construcción y Servicios,ES,Construction & Infrastructure
+ACX.MC,ACX,Acerinox,ES,Basic Materials
+AENA.MC,AENA,Aena,ES,Transport
+AMS.MC,AMS,Amadeus IT Group,ES,Technology
+ANA.MC,ANA,Acciona,ES,Construction & Infrastructure
+BBVA.MC,BBVA,Banco Bilbao Vizcaya Argentaria,ES,Banking
+BKT.MC,BKT,Bankinter,ES,Banking
+CABK.MC,CABK,CaixaBank,ES,Banking
+CLNX.MC,CLNX,Cellnex Telecom,ES,Telecommunications
+COL.MC,COL,Inmobiliaria Colonial,ES,Real Estate
+ELE.MC,ELE,Endesa,ES,Utilities
+ENG.MC,ENG,Enagás,ES,Utilities
+FDR.MC,FDR,Fluidra,ES,Industrials
+FER.MC,FER,Ferrovial,ES,Construction & Infrastructure
+GRF.MC,GRF,Grifols,ES,Healthcare
+IAG.MC,IAG,International Airlines Group,ES,Transport
+IBE.MC,IBE,Iberdrola,ES,Utilities
+IDR.MC,IDR,Indra Sistemas,ES,Technology
+ITX.MC,ITX,Inditex,ES,Consumer Retail
+LOG.MC,LOG,Logista,ES,Industrials
+MAP.MC,MAP,Mapfre,ES,Insurance
+MRL.MC,MRL,Merlin Properties,ES,Real Estate
+MTS.MC,MTS,ArcelorMittal,ES,Basic Materials
+NTGY.MC,NTGY,Naturgy Energy Group,ES,Utilities
+PUIG.MC,PUIG,Puig Brands,ES,Consumer Goods
+RED.MC,RED,Redeia Corporación,ES,Utilities
+REP.MC,REP,Repsol,ES,Oil & Gas
+ROVI.MC,ROVI,Laboratorios Farmacéuticos Rovi,ES,Healthcare
+SAB.MC,SAB,Banco Sabadell,ES,Banking
+SAN.MC,SAN,Banco Santander,ES,Banking
+SCYR.MC,SCYR,Sacyr,ES,Construction & Infrastructure
+SLR.MC,SLR,Solaria Energía y Medio Ambiente,ES,Utilities
+TEF.MC,TEF,Telefónica,ES,Telecommunications
+TRE.MC,TRE,Técnicas Reunidas,ES,Oil & Gas
+UNI.MC,UNI,Unicaja Banco,ES,Banking
+AAPL,AAPL,Apple,US,Information Technology
+ABBV,ABBV,AbbVie,US,Health Care
+ABT,ABT,Abbott Laboratories,US,Health Care
+ACN,ACN,Accenture,US,Information Technology
+ADBE,ADBE,Adobe,US,Information Technology
+AMAT,AMAT,Applied Materials,US,Information Technology
+AMD,AMD,Advanced Micro Devices,US,Information Technology
+AMGN,AMGN,Amgen,US,Health Care
+AMT,AMT,American Tower,US,Real Estate
+AMZN,AMZN,Amazon,US,Consumer Discretionary
+ANET,ANET,Arista Networks,US,Information Technology
+AVGO,AVGO,Broadcom,US,Information Technology
+AXP,AXP,American Express,US,Financials
+BA,BA,Boeing,US,Industrials
+BAC,BAC,Bank of America,US,Financials
+BKNG,BKNG,Booking Holdings,US,Consumer Discretionary
+BLK,BLK,BlackRock,US,Financials
+BMY,BMY,Bristol Myers Squibb,US,Health Care
+BNY,BNY,BNY Mellon,US,Financials
+BRK-B,BRK.B,Berkshire Hathaway (Class B),US,Financials
+C,C,Citigroup,US,Financials
+CAT,CAT,Caterpillar,US,Industrials
+CMCSA,CMCSA,Comcast,US,Communication Services
+COF,COF,Capital One,US,Financials
+COP,COP,ConocoPhillips,US,Energy
+COST,COST,Costco,US,Consumer Staples
+CRM,CRM,Salesforce,US,Information Technology
+CSCO,CSCO,Cisco,US,Information Technology
+CVS,CVS,CVS Health,US,Health Care
+CVX,CVX,Chevron,US,Energy
+DE,DE,Deere & Company,US,Industrials
+DELL,DELL,Dell Technologies,US,Information Technology
+DHR,DHR,Danaher,US,Health Care
+DIS,DIS,Walt Disney,US,Communication Services
+DUK,DUK,Duke Energy,US,Utilities
+EMR,EMR,Emerson Electric,US,Industrials
+FDX,FDX,FedEx,US,Industrials
+GD,GD,General Dynamics,US,Industrials
+GE,GE,GE Aerospace,US,Industrials
+GEV,GEV,GE Vernova,US,Industrials
+GILD,GILD,Gilead Sciences,US,Health Care
+GM,GM,General Motors,US,Consumer Discretionary
+GOOG,GOOG,Alphabet (Class C),US,Communication Services
+GOOGL,GOOGL,Alphabet (Class A),US,Communication Services
+GS,GS,Goldman Sachs,US,Financials
+HD,HD,Home Depot,US,Consumer Discretionary
+IBM,IBM,IBM,US,Information Technology
+INTC,INTC,Intel,US,Information Technology
+INTU,INTU,Intuit,US,Information Technology
+ISRG,ISRG,Intuitive Surgical,US,Health Care
+JNJ,JNJ,Johnson & Johnson,US,Health Care
+JPM,JPM,JPMorgan Chase,US,Financials
+KO,KO,Coca-Cola,US,Consumer Staples
+LIN,LIN,Linde,US,Materials
+LLY,LLY,Eli Lilly,US,Health Care
+LMT,LMT,Lockheed Martin,US,Industrials
+LOW,LOW,Lowe's,US,Consumer Discretionary
+LRCX,LRCX,Lam Research,US,Information Technology
+MA,MA,Mastercard,US,Financials
+MCD,MCD,McDonald's,US,Consumer Discretionary
+MDLZ,MDLZ,Mondelēz International,US,Consumer Staples
+MDT,MDT,Medtronic,US,Health Care
+META,META,Meta Platforms,US,Communication Services
+MMM,MMM,3M,US,Industrials
+MO,MO,Altria,US,Consumer Staples
+MRK,MRK,Merck & Co.,US,Health Care
+MS,MS,Morgan Stanley,US,Financials
+MSFT,MSFT,Microsoft,US,Information Technology
+MU,MU,Micron Technology,US,Information Technology
+NEE,NEE,NextEra Energy,US,Utilities
+NFLX,NFLX,Netflix,US,Communication Services
+NOW,NOW,ServiceNow,US,Information Technology
+NVDA,NVDA,Nvidia,US,Information Technology
+ORCL,ORCL,Oracle,US,Information Technology
+PANW,PANW,Palo Alto Networks,US,Information Technology
+PEP,PEP,PepsiCo,US,Consumer Staples
+PFE,PFE,Pfizer,US,Health Care
+PG,PG,Procter & Gamble,US,Consumer Staples
+PLTR,PLTR,Palantir Technologies,US,Information Technology
+PM,PM,Philip Morris International,US,Consumer Staples
+QCOM,QCOM,Qualcomm,US,Information Technology
+RTX,RTX,RTX Corporation,US,Industrials
+SBUX,SBUX,Starbucks,US,Consumer Discretionary
+SCHW,SCHW,Charles Schwab,US,Financials
+SNDK,SNDK,Sandisk,US,Information Technology
+SO,SO,Southern Company,US,Utilities
+T,T,AT&T,US,Communication Services
+TMO,TMO,Thermo Fisher Scientific,US,Health Care
+TMUS,TMUS,T-Mobile US,US,Communication Services
+TSLA,TSLA,Tesla,US,Consumer Discretionary
+TXN,TXN,Texas Instruments,US,Information Technology
+UBER,UBER,Uber,US,Industrials
+UNH,UNH,UnitedHealth Group,US,Health Care
+UNP,UNP,Union Pacific,US,Industrials
+UPS,UPS,United Parcel Service,US,Industrials
+USB,USB,U.S. Bancorp,US,Financials
+V,V,Visa,US,Financials
+VZ,VZ,Verizon,US,Communication Services
+WFC,WFC,Wells Fargo,US,Financials
+WMT,WMT,Walmart,US,Consumer Staples
+XOM,XOM,ExxonMobil,US,Energy

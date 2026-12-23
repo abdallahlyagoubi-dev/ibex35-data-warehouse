@@ -1,9 +1,10 @@
-"""Daily IBEX 35 prices from Yahoo Finance (yfinance), loaded incrementally into raw.prices.
+"""Daily prices from Yahoo Finance (yfinance), loaded incrementally into raw.prices, one market
+at a time.
 
 Each symbol is downloaded on its own, so one failure can't spoil the others:
 - a failed or empty download is retried with exponential backoff;
 - after the last retry the symbol is logged as failed in raw.load_log and skipped;
-- the run fails only if more than `max_failed_tickers` symbols are missing.
+- the run fails only if more than `max_failed_tickers` of the market's symbols are missing.
 
 Each run re-reads the last few days. After a dividend or a split Yahoo rewrites the whole
 adjusted history of that stock, so if the re-read days no longer match what is stored, the
@@ -20,12 +21,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from functools import partial
-from zoneinfo import ZoneInfo
 
 import pandas as pd
 
 from . import db
-from .config import Settings, load_symbols
+from .config import Market, Settings, load_symbols
 
 log = logging.getLogger(__name__)
 
@@ -33,8 +33,6 @@ COLUMNS = {"Open": "open", "High": "high", "Low": "low", "Close": "close",
            "Adj Close": "adj_close", "Volume": "volume"}
 
 
-MADRID = ZoneInfo("Europe/Madrid")
-SESSION_FINAL_HOUR = 18  # the closing auction ends around 17:35, Yahoo runs 15 minutes behind
 REBASE_TOLERANCE = 1e-4  # relative; well above float noise, below any real dividend
 
 
@@ -104,7 +102,7 @@ def _clean(value: float) -> float | None:
     return None if value is None or (isinstance(value, float) and math.isnan(value)) else value
 
 
-def to_rows(symbol: str, frame: pd.DataFrame, currency: str = "EUR") -> list[tuple]:
+def to_rows(symbol: str, frame: pd.DataFrame, currency: str) -> list[tuple]:
     return [
         (symbol, ts.date(), _clean(r.open), _clean(r.high), _clean(r.low), _clean(r.close),
          _clean(r.adj_close), None if _clean(r.volume) is None else int(r.volume), currency)
@@ -119,10 +117,15 @@ def window_start(last_loaded: date | None, settings: Settings) -> date:
     return max(settings.history_start, last_loaded - timedelta(days=settings.overlap_days))
 
 
-def last_complete_session(now: datetime) -> date:
-    """Today once the market has closed, else yesterday: an open session has no closing price."""
-    local = now.astimezone(MADRID)
-    return local.date() if local.hour >= SESSION_FINAL_HOUR else local.date() - timedelta(days=1)
+def last_complete_session(now: datetime, market: Market) -> date:
+    """Today once the market has closed, else yesterday: an open session has no closing price.
+
+    Decided on the market's own clock. At 19:00 in Madrid the Spanish session is over, but New
+    York is in the middle of its day.
+    """
+    local = now.astimezone(market.timezone)
+    finished = local.hour >= market.close_final_hour
+    return local.date() if finished else local.date() - timedelta(days=1)
 
 
 def is_rebased(frame: pd.DataFrame, stored: dict[date, tuple[float, float]]) -> bool:
@@ -135,14 +138,14 @@ def is_rebased(frame: pd.DataFrame, stored: dict[date, tuple[float, float]]) -> 
     return False
 
 
-def load_prices(conn, settings: Settings, *, today: date | None = None,
+def load_prices(conn, settings: Settings, market: Market, *, today: date | None = None,
                 symbols: list[str] | None = None, downloader=_yf_download,
                 sleep: Callable[[float], None] = time.sleep) -> LoadSummary:
-    today = today or last_complete_session(datetime.now(MADRID))
-    symbols = symbols or load_symbols(settings.constituents_csv)
+    today = today or last_complete_session(datetime.now(market.timezone), market)
+    symbols = symbols or load_symbols(settings.companies_csv, market.code)
     db.ensure_raw_schema(conn)
     last = db.last_price_dates(conn, symbols)
-    run_id = db.new_run_id("prices")
+    run_id = db.new_run_id(f"prices-{market.code}")
     summary = LoadSummary()
 
     for i, symbol in enumerate(symbols):
@@ -163,7 +166,7 @@ def load_prices(conn, settings: Settings, *, today: date | None = None,
                         window_start=start, window_end=today, error=str(exc))
             log.error("%s: skipped after %d attempts", symbol, settings.download_retries)
         else:
-            n = db.upsert_prices(conn, to_rows(symbol, frame))
+            n = db.upsert_prices(conn, to_rows(symbol, frame, market.currency))
             summary.rows += n
             summary.loaded.append(symbol)
             db.log_load(conn, run_id=run_id, source="yahoo", item=symbol, status="ok",
@@ -173,10 +176,10 @@ def load_prices(conn, settings: Settings, *, today: date | None = None,
         if settings.pause_between_tickers and i < len(symbols) - 1:
             sleep(settings.pause_between_tickers)  # stay polite with Yahoo's rate limits
 
-    log.info("prices: %d rows for %d symbols, %d failed %s", summary.rows, len(summary.loaded),
-             len(summary.failed), sorted(summary.failed))
+    log.info("%s prices up to %s: %d rows for %d symbols, %d failed %s", market.code, today,
+             summary.rows, len(summary.loaded), len(summary.failed), sorted(summary.failed))
     if len(summary.failed) > settings.max_failed_tickers:
         raise TooManyFailures(
-            f"{len(summary.failed)} symbols failed (limit {settings.max_failed_tickers}): "
-            f"{sorted(summary.failed)}")
+            f"{market.code}: {len(summary.failed)} symbols failed "
+            f"(limit {settings.max_failed_tickers}): {sorted(summary.failed)}")
     return summary

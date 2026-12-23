@@ -30,13 +30,25 @@ on-run-end: "{{ save_test_results(results) }}"
 seeds:
   ibex35:
     +schema: seeds
-    ibex35_constituents:
+    companies:
       +column_types:
         symbol: text
         ticker: text
         company_name: text
+        market_code: text
         sector: text
+    markets:
+      +column_types:
+        market_code: text
+        market_name: text
+        index_name: text
         currency_code: char(3)
+        timezone: text
+        close_final_hour: integer
+    sector_groups:
+      +column_types:
+        sector: text
+        sector_group: text
     currencies:
       +column_types:
         currency_code: char(3)
@@ -47,6 +59,9 @@ models:
     staging:
       +schema: staging
       +materialized: view
+    intermediate:
+      +schema: staging
+      +materialized: table
     marts:
       +schema: marts
       +materialized: table

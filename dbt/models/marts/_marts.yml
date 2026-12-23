@@ -2,18 +2,41 @@ version: 2
 
 models:
   - name: dim_company
-    description: IBEX 35 constituents (composition from the 21 December 2026 review).
+    description: >
+      The companies in the IBEX 35 (since the 21 December 2026 review) and the shares in the
+      S&P 100 (since the 21 September 2026 review; two of them are Alphabet's).
     columns:
       - name: company_key
         data_tests: [unique, not_null]
       - name: symbol
         data_tests: [unique, not_null]
+      - name: market_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_market')
+                field: market_key
+      - name: sector_group
+        data_tests: [not_null]
       - name: currency_code
         data_tests:
+          - not_null
           - relationships:
               arguments:
                 to: ref('dim_currency')
                 field: currency_code
+
+  - name: dim_market
+    columns:
+      - name: market_key
+        data_tests: [unique, not_null]
+
+  - name: market_calendar
+    description: One row per market per calendar day, with a data-driven trading-day flag.
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [market_key, date_key]
 
   - name: dim_currency
     columns:
@@ -23,7 +46,7 @@ models:
         data_tests: [unique, not_null]
 
   - name: dim_date
-    description: One row per calendar day, with a data-driven trading-day flag.
+    description: One row per calendar day.
     columns:
       - name: date_key
         data_tests: [unique, not_null]
@@ -31,7 +54,7 @@ models:
         data_tests: [unique, not_null]
 
   - name: fact_daily_prices
-    description: One row per company per trading day; prices in EUR, close also in USD.
+    description: One row per company per trading day; prices in the listing currency, close also in EUR and USD.
     data_tests:
       - unique_combination:
           arguments:
@@ -74,3 +97,10 @@ models:
         data_tests: [non_negative]
       - name: usd_per_eur
         data_tests: [not_null, positive]
+      - name: local_per_eur
+        description: Units of the listing currency per euro (1 for Spanish companies).
+        data_tests: [not_null, positive]
+      - name: close_price_eur
+        data_tests: [not_null, non_negative]
+      - name: close_price_usd
+        data_tests: [not_null, non_negative]

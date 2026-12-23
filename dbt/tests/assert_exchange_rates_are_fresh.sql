@@ -1,5 +1,5 @@
--- A price uses that day's ECB rate or the latest one before it, so if the rates stopped, the USD
--- prices would quietly keep using an old one. The ECB's longest break is Easter: five days.
+-- A price uses that day's ECB rate or the latest one before it, so if the rates stopped, the
+-- converted prices would quietly keep using an old one. The ECB's longest break is Easter: five days.
 with latest as (
     select
         (select max(trade_date) from {{ ref('fact_daily_prices') }}) as latest_price,

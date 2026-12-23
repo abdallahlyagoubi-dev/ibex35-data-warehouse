@@ -27,7 +27,8 @@ def test_task_order(dag):
     def downstream(task_id):
         return {t.task_id for t in dag.get_task(task_id).downstream_list}
 
-    assert downstream("load_prices") == {"dbt_run"}
+    assert downstream("load_prices_spain") == {"dbt_run"}
+    assert downstream("load_prices_us") == {"dbt_run"}
     assert downstream("load_fx_rates") == {"dbt_run"}
     assert downstream("dbt_run") == {"dbt_test"}
     assert downstream("dbt_test") == {"spark_returns_volatility"}

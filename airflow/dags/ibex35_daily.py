@@ -1,12 +1,13 @@
-"""Daily IBEX 35 pipeline: load prices and FX rates, build and test the warehouse, then
-compute returns and volatility.
+"""Daily pipeline: load prices and FX rates, build and test the warehouse, then compute returns
+and volatility.
 
-    load_prices ──┐
-                  ├─> dbt_run ─> dbt_test ─> spark_returns_volatility
-    load_fx_rates ┘
+    load_prices_spain ─┐
+    load_prices_us ────┼─> dbt_run ─> dbt_test ─> spark_returns_volatility
+    load_fx_rates ─────┘
 
 Runs at 19:00 Madrid time on weekdays, after the Spanish market closes (17:35) and the ECB
-publishes its reference rates (around 16:00). The loaders are incremental: each run picks up
+publishes its reference rates (around 16:00). New York is still open then, so US prices go up to
+the day before. The loaders are incremental: each run picks up
 from the last date in the warehouse, so a missed day is filled in by the next run and no
 backfill is needed. If the machine was off at 19:00, Airflow starts the missed run
 once it is back up. The Spark step only runs on data that passed the dbt tests.
@@ -31,7 +32,7 @@ DBT_ARGS = f"--project-dir {DBT_DIR} --profiles-dir {DBT_DIR}"
 
 with DAG(
     dag_id="ibex35_daily",
-    description="IBEX 35 prices and ECB rates into the warehouse, dbt, then PySpark",
+    description="IBEX 35 and S&P 100 prices and ECB rates into the warehouse, dbt, then PySpark",
     # run_immediately: the first run starts as soon as the stack is up, so a fresh
     # `docker compose up` loads the full history without waiting for 19:00.
     schedule=CronTriggerTimetable("0 19 * * 1-5", timezone="Europe/Madrid",
@@ -41,11 +42,15 @@ with DAG(
     default_args={"retries": 2, "retry_delay": timedelta(minutes=5)},
     tags=["ibex35", "warehouse"],
 ) as dag:
-    load_prices = BashOperator(
-        task_id="load_prices",
-        bash_command=f"{PYTHON} -m ibex_pipeline load-prices",
-        execution_timeout=timedelta(minutes=30),
-    )
+    # One task per market, so a problem in one is visible and retried without the other.
+    load_prices = [
+        BashOperator(
+            task_id=f"load_prices_{name}",
+            bash_command=f"{PYTHON} -m ibex_pipeline load-prices --market {code}",
+            execution_timeout=timedelta(minutes=45),
+        )
+        for name, code in (("spain", "ES"), ("us", "US"))
+    ]
     load_fx_rates = BashOperator(
         task_id="load_fx_rates",
         bash_command=f"{PYTHON} -m ibex_pipeline load-fx",
@@ -68,4 +73,4 @@ with DAG(
         execution_timeout=timedelta(minutes=30),
     )
 
-    [load_prices, load_fx_rates] >> dbt_run >> dbt_test >> spark_returns_volatility
+    [*load_prices, load_fx_rates] >> dbt_run >> dbt_test >> spark_returns_volatility

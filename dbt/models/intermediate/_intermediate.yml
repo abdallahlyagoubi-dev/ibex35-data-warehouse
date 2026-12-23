@@ -1,0 +1,9 @@
+version: 2
+
+models:
+  - name: int_fx_daily
+    description: One exchange rate per currency per calendar day, carried forward over gaps.
+    data_tests:
+      - unique_combination:
+          arguments:
+            combination_of_columns: [currency_code, date_day]

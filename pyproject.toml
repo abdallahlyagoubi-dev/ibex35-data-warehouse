@@ -1,7 +1,7 @@
 [project]
 name = "ibex-pipeline"
 version = "0.1.0"
-description = "ELT pipeline that loads IBEX 35 prices and ECB exchange rates into a Postgres warehouse"
+description = "ELT pipeline that loads IBEX 35 and S&P 100 prices and ECB exchange rates into a Postgres warehouse"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [

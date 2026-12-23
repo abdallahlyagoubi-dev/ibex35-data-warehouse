@@ -8,10 +8,13 @@ import pandas as pd
 import pytest
 
 from ibex_pipeline import prices
+from ibex_pipeline.config import Settings, load_markets, load_symbols
 from tests.synthetic import business_days, yahoo_frame
 
 DAYS = business_days(date(2026, 1, 5), 20)
 FULL = yahoo_frame(DAYS, seed=6)
+MARKETS = load_markets(Settings().markets_csv)
+SPAIN, US = MARKETS["ES"], MARKETS["US"]
 
 
 def test_normalize_renames_and_drops_empty_rows():
@@ -60,13 +63,38 @@ def test_window_start(settings):
     assert prices.window_start(date(2026, 3, 10), settings) == date(2026, 3, 5)
 
 
-@pytest.mark.parametrize("now, expected", [
-    ("2026-12-22T10:00+01:00", date(2026, 12, 21)),  # market open: stop at yesterday
-    ("2026-12-22T19:00+01:00", date(2026, 12, 22)),  # after the close: today counts
-    ("2026-12-22T17:30+00:00", date(2026, 12, 22)),  # a UTC clock at 18:30 in Madrid
+@pytest.mark.parametrize("now, spain, us", [
+    # 10:00 in Madrid: neither market has a closing price for today
+    ("2026-12-22T10:00+01:00", date(2026, 12, 21), date(2026, 12, 21)),
+    # 19:00, when the DAG runs: Spain has closed, New York is at 13:00
+    ("2026-12-22T19:00+01:00", date(2026, 12, 22), date(2026, 12, 21)),
+    # 00:30 the next day in Madrid is 18:30 in New York: both have closed on the 22nd
+    ("2026-12-23T00:30+01:00", date(2026, 12, 22), date(2026, 12, 22)),
+    # mid-March: the US changes its clocks two weeks before Europe, so 21:00 UTC is 17:00 there
+    ("2026-03-16T21:00+00:00", date(2026, 3, 16), date(2026, 3, 16)),
 ])
-def test_an_open_session_is_not_loaded(now, expected):
-    assert prices.last_complete_session(datetime.fromisoformat(now)) == expected
+def test_an_open_session_is_not_loaded(now, spain, us):
+    now = datetime.fromisoformat(now)
+    assert prices.last_complete_session(now, SPAIN) == spain
+    assert prices.last_complete_session(now, US) == us
+
+
+def test_company_list():
+    path = Settings().companies_csv
+    spain, us = load_symbols(path, "ES"), load_symbols(path, "US")
+    assert len(spain) == 35 and all(s.endswith(".MC") for s in spain)
+    assert len(us) == len(set(us)) == 101  # 100 companies, one of them with two share classes
+    assert not any("." in s for s in us)  # Yahoo writes BRK-B, not BRK.B
+
+
+@pytest.mark.db
+def test_prices_are_stored_in_the_market_currency(conn, settings):
+    for market, symbol in ((SPAIN, "SAN.MC"), (US, "AAPL")):
+        prices.load_prices(conn, settings, market, today=DAYS[2], symbols=[symbol],
+                           downloader=lambda *a: yahoo_frame(DAYS[:3]), sleep=lambda s: None)
+    with conn.cursor() as cur:
+        cur.execute("select distinct symbol, currency from raw.prices order by symbol")
+        assert cur.fetchall() == [("AAPL", "USD"), ("SAN.MC", "EUR")]
 
 
 @pytest.mark.db
@@ -79,7 +107,7 @@ def test_dividend_reloads_the_full_history(conn, settings):
         return source["frame"].loc[str(start):str(end)]
 
     def load(day):
-        prices.load_prices(conn, settings, today=day, symbols=["SAN.MC"], downloader=fake,
+        prices.load_prices(conn, settings, SPAIN, today=day, symbols=["SAN.MC"], downloader=fake,
                            sleep=lambda s: None)
 
     load(DAYS[9])
@@ -107,7 +135,7 @@ def test_load_is_incremental_and_skips_failed_symbols(conn, settings):
             raise TimeoutError("timed out")
         return FULL.loc[str(start):str(end)]
 
-    first = prices.load_prices(conn, settings, today=DAYS[9], symbols=["SAN.MC", "BAD.MC"],
+    first = prices.load_prices(conn, settings, SPAIN, today=DAYS[9], symbols=["SAN.MC", "BAD.MC"],
                                downloader=fake, sleep=lambda s: None)
     assert first.loaded == ["SAN.MC"] and list(first.failed) == ["BAD.MC"]
     assert first.rows == 10
@@ -117,7 +145,7 @@ def test_load_is_incremental_and_skips_failed_symbols(conn, settings):
         assert cur.fetchall() == [("failed", 1), ("ok", 1)]
 
     requested.clear()
-    second = prices.load_prices(conn, settings, today=DAYS[-1], symbols=["SAN.MC"],
+    second = prices.load_prices(conn, settings, SPAIN, today=DAYS[-1], symbols=["SAN.MC"],
                                 downloader=fake, sleep=lambda s: None)
     # Second run starts 5 days before the last loaded date, not at the beginning of history.
     assert requested == [("SAN.MC", date(2026, 1, 11))]
@@ -130,11 +158,11 @@ def test_load_is_incremental_and_skips_failed_symbols(conn, settings):
 @pytest.mark.db
 def test_revised_values_overwrite_earlier_ones(conn, settings):
     frame = yahoo_frame(DAYS[:3])
-    prices.load_prices(conn, settings, today=DAYS[2], symbols=["SAN.MC"],
+    prices.load_prices(conn, settings, SPAIN, today=DAYS[2], symbols=["SAN.MC"],
                        downloader=lambda *a: frame, sleep=lambda s: None)
     revised = frame.copy()
     revised.loc[revised.index[-1], "Close"] = 99.0
-    prices.load_prices(conn, settings, today=DAYS[2], symbols=["SAN.MC"],
+    prices.load_prices(conn, settings, SPAIN, today=DAYS[2], symbols=["SAN.MC"],
                        downloader=lambda *a: revised, sleep=lambda s: None)
     with conn.cursor() as cur:
         cur.execute("select count(*), max(close) from raw.prices")
@@ -149,5 +177,5 @@ def test_too_many_failures_fails_the_run(conn, settings):
         raise ConnectionError("down")
 
     with pytest.raises(prices.TooManyFailures):
-        prices.load_prices(conn, strict, today=DAYS[-1], symbols=["A.MC", "B.MC"],
+        prices.load_prices(conn, strict, SPAIN, today=DAYS[-1], symbols=["A.MC", "B.MC"],
                            downloader=down, sleep=lambda s: None)
