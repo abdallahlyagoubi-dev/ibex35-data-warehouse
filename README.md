@@ -42,7 +42,8 @@ Most volatile companies (annualised, last 20 trading days)
  Técnicas Reunidas                | 2026-12-22 |         34.80 |      -0.29 |               33.3
 ```
 
-Logista leads because it fell 9.2% the day before, when Altria ruled out a bid for it.
+Logista leads because it fell 9.2% the day before, on news that there would be no takeover bid
+for it.
 
 ## Run it
 
