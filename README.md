@@ -3,14 +3,15 @@
 [![CI](https://github.com/abdallahlyagoubi-dev/ibex35-data-warehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/abdallahlyagoubi-dev/ibex35-data-warehouse/actions/workflows/ci.yml)
 [![Full stack on real data](https://github.com/abdallahlyagoubi-dev/ibex35-data-warehouse/actions/workflows/full-stack.yml/badge.svg)](https://github.com/abdallahlyagoubi-dev/ibex35-data-warehouse/actions/workflows/full-stack.yml)
 
-A daily ELT pipeline for the Spanish stock market. It loads prices for the 35 companies in the
-IBEX 35 and the European Central Bank's exchange rates into Postgres, models them as a star
-schema with dbt, tests the result, and computes returns and volatility with PySpark. Airflow
+A daily ELT pipeline for the Spanish stock market, with the US next to it for comparison. It
+loads prices for the 35 companies in the IBEX 35 and the 101 shares in the S&P 100, plus the
+European Central Bank's exchange rates, into Postgres. dbt models them as a star schema and tests
+the result, and PySpark computes returns and volatility, in local currency and in euros. Airflow
 runs it every weekday evening, and the whole thing starts with one command.
 
 ```mermaid
 flowchart LR
-    yahoo["Yahoo Finance<br/>daily prices"] --> load
+    yahoo["Yahoo Finance<br/>Spanish and US prices"] --> load
     ecb["ECB<br/>exchange rates"] --> load
 
     subgraph airflow["Airflow, every weekday at 19:00 Madrid time"]
@@ -25,7 +26,7 @@ flowchart LR
 
 The cylinders are schemas in one Postgres database.
 
-This is what a run printed on 22 December 2026, on real data:
+This is from a run on real data on 22 December 2026, before the US shares were added:
 
 ```
  companies | daily_prices | first_day  |  last_day
@@ -58,13 +59,13 @@ make up
 
 `make up` builds the image, starts Postgres and Airflow, waits for the first pipeline run, and
 prints what was loaded. The first time takes several minutes: it downloads Airflow, Spark and
-Java, then every company's prices since 2015.
+Java, then 12 years of prices for 136 shares.
 
 | | |
 |---|---|
 | Airflow | http://localhost:8080 (no login, it's only for your machine) |
 | Warehouse | `localhost:5433`, database, user and password `ibex` |
-| `make run` | run the pipeline now; only new days are loaded |
+| `make run` | run the pipeline now; only the last few days are loaded |
 | `make status` | what's in the warehouse, and the latest data checks |
 | `make psql` | a SQL prompt |
 | `make test` | the test suite, against a separate database |
@@ -77,9 +78,12 @@ the password or the first date, copy `.env.example` to `.env`.
 
 ```mermaid
 erDiagram
+    dim_market ||--o{ dim_company : market_key
     dim_company ||--o{ fact_daily_prices : company_key
     dim_date ||--o{ fact_daily_prices : date_key
     dim_currency ||--o{ fact_daily_prices : currency_key
+    dim_market ||--o{ market_calendar : market_key
+    dim_date ||--o{ market_calendar : date_key
 
     fact_daily_prices {
         text company_key FK
@@ -91,19 +95,30 @@ erDiagram
         numeric close_price
         numeric adj_close_price
         bigint volume
-        numeric usd_per_eur
+        numeric close_price_eur
         numeric close_price_usd
     }
     dim_company {
         text company_key PK
+        text market_key FK
         text symbol
         text company_name
-        text sector
+        text sector_group
+    }
+    dim_market {
+        text market_key PK
+        text market_name
+        text index_name
+        text timezone
+    }
+    market_calendar {
+        text market_key FK
+        int date_key FK
+        boolean is_trading_day
     }
     dim_date {
         int date_key PK
         date date_day
-        boolean is_trading_day
     }
     dim_currency {
         text currency_key PK
@@ -111,21 +126,43 @@ erDiagram
     }
 ```
 
-One row in `fact_daily_prices` is one company on one trading day. Spark adds
-`analytics.daily_returns`: daily and log returns, plus 20- and 60-day volatility, annualised.
+One row in `fact_daily_prices` is one company on one trading day, in the currency it's listed in,
+with the close converted to euros and dollars. Spark adds `analytics.daily_returns`: daily
+returns in local currency and in euros, plus 20- and 60-day volatility, annualised.
 
 ```sql
--- Average volatility by sector over the last 90 days
-select c.sector,
-       round(100 * avg(r.volatility_20d)::numeric, 1) as avg_volatility_pct
-from analytics.daily_returns r
-join marts.dim_company c using (symbol)
-where r.trade_date > current_date - 90
-group by c.sector
-order by avg_volatility_pct desc;
+-- US shares by year: the average return in dollars, and what a euro investor got
+with yearly as (
+    select r.symbol,
+           extract(year from r.trade_date)::int     as year,
+           exp(sum(ln(1 + r.daily_return))) - 1     as return_usd,
+           exp(sum(ln(1 + r.daily_return_eur))) - 1 as return_eur
+    from analytics.daily_returns r
+    join marts.dim_company c using (symbol)
+    where c.market_code = 'US' and r.daily_return is not null
+    group by r.symbol, year
+)
+select year,
+       round(100 * avg(return_usd)::numeric, 1) as avg_return_usd_pct,
+       round(100 * avg(return_eur)::numeric, 1) as avg_return_eur_pct
+from yearly
+group by year
+order by year desc;
 ```
 
 ## How it handles the awkward parts
+
+**Two markets, two clocks.** At 19:00 in Madrid the Spanish market has closed, but New York is
+still trading. Each market decides on its own clock which day is finished, so US prices always
+stop one day earlier, and the tests compare each market with its own latest day.
+
+**Two calendars.** Madrid closes on Easter Monday and 1 May, New York on Thanksgiving.
+`market_calendar` says which days each market was open, worked out from the data: a weekday on
+which at least half of that market's listed companies have a price.
+
+**Two currencies.** Every price converts through one table that holds an exchange rate for every
+calendar day, carrying the last ECB rate over weekends and holidays. Returns in euros are computed
+from prices already in euros, so they include what the dollar did that day.
 
 **Incremental loads.** Each run starts five days before the last loaded date and upserts, so
 late corrections replace old values and a missed day fills itself in. The dbt fact table only
@@ -138,29 +175,28 @@ company's full history when they differ.
 
 **Failed downloads.** Each company is downloaded on its own and retried with a growing pause.
 If it still fails, it's logged in `raw.load_log` and skipped, so one bad symbol doesn't block
-the other 34. If more than three fail, the run fails.
+the others. If more than three fail in one market, the run fails.
 
 **Slow ECB service.** The exchange rates come from the ECB's data API, which sometimes takes too
 long to answer. If it keeps failing, the loader uses the history file on the ECB's main website
 and keeps only the days it needs.
 
 **Data that stops updating.** If Yahoo keeps answering with old prices, nothing looks broken:
-the rows are complete and valid, just old. So the newest price is compared with today's date, and
-the newest exchange rate with the newest price, and the run fails when either falls behind.
+the rows are complete and valid, just old. So each market's newest price is compared with
+today's date, and the newest exchange rate with the newest price, and the run fails when either
+falls behind.
 
 **Half-finished days.** Before the market closes, today's "closing price" is just the latest
-trade, so today is only loaded from 18:00 Madrid time.
-
-**Holidays.** `dim_date.is_trading_day` is worked out from the data: a weekday on which at
-least half of the listed companies have a price.
+trade, so Spanish prices are only loaded for today from 18:00 in Madrid, and US prices from 17:00
+in New York.
 
 ## Tests
 
-dbt runs 44 checks on every load, and Spark only starts if they pass:
+dbt runs 58 checks on every load, and Spark only starts if they pass:
 
 - keys are unique and never null, and every fact row points to a real company, date and currency
 - no negative prices or volumes, and exchange rates above zero
-- one row per company per day
+- one row per company per day, in the currency of the company's own market
 - every company has prices, with no missing trading days in the last two weeks: up to three
   companies with a problem warn, more than three fail the run; older gaps only warn
 - prices and exchange rates are up to date
@@ -174,9 +210,11 @@ builds the Docker image and runs the DAG twice on real data.
 
 ## Good to know
 
-- The companies are today's IBEX 35 (since the change of 21 December 2026) with their past
-  prices, not the index as it was on each past date. Companies that left are missing, so a
-  backtest on this data would look better than reality.
+- The companies are today's members of each index with their past prices, not the index as it was
+  on each past date (IBEX 35 since 21 December 2026, S&P 100 since 21 September 2026). Companies
+  that left are missing, so a backtest on this data would look better than reality.
+- The two indices name their sectors differently. `sector_group` maps both to one list. It's this
+  project's own mapping, in `dbt/seeds/sector_groups.csv`, not an official classification.
 - Yahoo Finance has no official API. This uses [yfinance](https://github.com/ranaroussi/yfinance),
   which is meant for research and personal use, and it can break when Yahoo changes something.
 - The Airflow setup is for a laptop: one container and no login. Don't put it on a public server.
@@ -185,7 +223,7 @@ builds the Docker image and runs the DAG twice on real data.
 
 ```
 src/ibex_pipeline/   loaders (prices.py, fx.py), Spark job (spark/returns.py), command line
-dbt/                 staging views, star schema, tests, and the list of companies (seeds/)
+dbt/                 staging views, star schema, tests, and the lists of companies and markets (seeds/)
 airflow/dags/        the DAG
 docker/              the Airflow image and the warehouse's init script
 tests/               Python tests and the synthetic data generator
@@ -193,8 +231,7 @@ tests/               Python tests and the synthetic data generator
 
 ## Next
 
-The top 100 S&P 500 stocks next to the IBEX 35 (two currencies, two trading calendars), company
-fundamentals from SEC EDGAR, and a dedicated data quality layer.
+Company fundamentals from SEC EDGAR, and a dedicated data quality layer.
 
 ## Licence
 
