@@ -26,25 +26,27 @@ flowchart LR
 
 The cylinders are schemas in one Postgres database.
 
-This is from a run on real data on 22 December 2026, before the US shares were added:
+This is from a run on real data on 24 December 2026, with the history starting in 2023:
 
 ```
- companies | daily_prices | first_day  |  last_day
------------+--------------+------------+------------
-        35 |       104099 | 2015-01-02 | 2026-12-22
+    market     |  index  | companies | daily_prices | first_day  |  last_day
+---------------+---------+-----------+--------------+------------+------------
+ Spain         | IBEX 35 |        35 |        35255 | 2023-01-02 | 2026-12-23
+ United States | S&P 100 |       101 |        99959 | 2023-01-03 | 2026-12-23
 
-Most volatile companies (annualised, last 20 trading days)
-           company_name           | trade_date | adj_close_eur | return_pct | volatility_20d_pct
-----------------------------------+------------+---------------+------------+--------------------
- Logista                          | 2026-12-22 |         37.06 |       2.66 |               43.9
- Solaria Energía y Medio Ambiente | 2026-12-22 |         14.15 |      -0.25 |               43.5
- Grifols                          | 2026-12-22 |          9.69 |      -0.08 |               41.3
- ArcelorMittal                    | 2026-12-22 |         56.26 |       0.32 |               33.6
- Técnicas Reunidas                | 2026-12-22 |         34.80 |      -0.29 |               33.3
+Most volatile companies in each market (annualised, last 20 trading days)
+ market |           company_name           | trade_date | adj_close | return_pct | return_eur_pct | volatility_20d_pct
+--------+----------------------------------+------------+-----------+------------+----------------+--------------------
+ ES     | Logista                          | 2026-12-23 |     37.54 |       1.30 |           1.30 |               44.1
+ ES     | Grifols                          | 2026-12-23 |      9.86 |       1.71 |           1.71 |               42.0
+ ES     | Solaria Energía y Medio Ambiente | 2026-12-23 |     14.24 |       0.67 |           0.67 |               41.9
+ US     | Sandisk                          | 2026-12-23 |     87.32 |       1.13 |           1.24 |              110.4
+ US     | Micron Technology                | 2026-12-23 |    771.03 |      -0.37 |          -0.26 |               87.0
+ US     | Advanced Micro Devices           | 2026-12-23 |    487.62 |       2.52 |           2.63 |               86.4
 ```
 
-Logista leads because it fell 9.2% the day before, on news that there would be no takeover bid
-for it.
+The dollar rose about 0.1% against the euro that day, which is why the US returns are slightly higher
+in euros.
 
 ## Run it
 
