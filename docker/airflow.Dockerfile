@@ -18,9 +18,12 @@ ADD --chmod=644 \
     /opt/spark-jars/postgresql.jar
 
 USER airflow
+# Both virtualenvs install exact versions from requirements/ (make lock updates them), so an
+# image built next year is the one that was tested.
+COPY --chown=airflow:0 requirements /opt/ibex/requirements
 RUN uv venv --allow-existing --python 3.12 /opt/dbt-venv \
  && uv pip install --no-cache --python /opt/dbt-venv/bin/python \
-      "dbt-core==1.12.8" "dbt-postgres==1.11.0"
+      -r /opt/ibex/requirements/dbt.txt
 
 # Install the pipeline's dependencies against an empty package first, so editing the code
 # doesn't reinstall Spark. The install is editable: docker-compose mounts ./src over
@@ -29,7 +32,8 @@ COPY --chown=airflow:0 pyproject.toml /opt/ibex/
 RUN mkdir -p /opt/ibex/src/ibex_pipeline && touch /opt/ibex/src/ibex_pipeline/__init__.py \
  && uv venv --allow-existing --python 3.12 /opt/pipeline-venv \
  && uv pip install --no-cache --python /opt/pipeline-venv/bin/python \
-      -e "/opt/ibex[spark]" pytest
+      -r /opt/ibex/requirements/pipeline.txt \
+ && uv pip install --no-cache --python /opt/pipeline-venv/bin/python --no-deps -e /opt/ibex
 
 COPY --chown=airflow:0 src /opt/ibex/src
 COPY --chown=airflow:0 dbt /opt/ibex/dbt
