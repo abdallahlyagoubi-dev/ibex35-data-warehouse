@@ -22,7 +22,7 @@ status:    ## What's in the warehouse, and the latest data checks
 
 report:    ## Draw the README's charts from the warehouse into docs/charts
 	@docker compose exec -T airflow /opt/pipeline-venv/bin/python -m ibex_pipeline report --out /tmp/report
-	@mkdir -p docs/charts && docker compose cp -q airflow:/tmp/report/. docs/charts
+	@mkdir -p docs/charts && docker compose cp airflow:/tmp/report/. docs/charts
 
 test:      ## Run the test suite inside the container, against a separate database
 	docker compose exec -T -w /opt/ibex airflow /opt/pipeline-venv/bin/python -m pytest -q -p no:cacheprovider
