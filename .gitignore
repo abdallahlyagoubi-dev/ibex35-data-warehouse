@@ -20,3 +20,6 @@ derby.log
 # Local settings
 .env
 *.log
+
+# numbers behind the charts (make report)
+docs/charts/*.csv

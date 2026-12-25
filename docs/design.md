@@ -82,7 +82,8 @@ installation would need separate services, real accounts and a secrets store.
 
 Spark isn't needed for this amount of data: a SQL window function gives the same returns and
 volatility. It's here to show the same calculation in the tool used when the data no longer fits
-one machine. The job partitions by company, so it would spread across a cluster unchanged.
+one machine. The calculation is split by company, so it would spread over a cluster. Reading from
+Postgres wouldn't: that goes through one connection, and would be the first thing to change.
 
 ## Exact versions
 
