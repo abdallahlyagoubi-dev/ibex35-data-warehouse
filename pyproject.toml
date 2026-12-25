@@ -14,7 +14,8 @@ dependencies = [
 
 [project.optional-dependencies]
 spark = ["pyspark>=4.0"]
-dev = ["pytest>=8", "ruff>=0.6", "pyspark>=4.0"]
+report = ["matplotlib>=3.9"]
+dev = ["pytest>=8", "ruff>=0.6"]
 
 [build-system]
 requires = ["setuptools>=69"]

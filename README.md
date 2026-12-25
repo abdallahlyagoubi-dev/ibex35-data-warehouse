@@ -48,6 +48,18 @@ Most volatile companies in each market (annualised, last 20 trading days)
 The dollar rose about 0.1% against the euro that day, which is why the US returns are slightly higher
 in euros.
 
+These charts are drawn from the warehouse with `make report`:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/charts/volatility-dark.png">
+  <img alt="Median 20-day volatility in Spain and the United States since 2015" src="docs/charts/volatility-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/charts/dollar-dark.png">
+  <img alt="Percentage points the dollar added to or took from US returns in euros, by year" src="docs/charts/dollar-light.png">
+</picture>
+
 ## Run it
 
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Mac or Windows) or
@@ -65,10 +77,11 @@ Java, then 12 years of prices for 136 shares.
 
 | | |
 |---|---|
-| Airflow | http://localhost:8080 (no login, it's only for your machine) |
+| Airflow | http://localhost:8080 (no login; only your own machine can open it) |
 | Warehouse | `localhost:5433`, database, user and password `ibex` |
 | `make run` | run the pipeline now; only the last few days are loaded |
 | `make status` | what's in the warehouse, and the latest data checks |
+| `make report` | draw the charts above from your own data |
 | `make psql` | a SQL prompt |
 | `make test` | the test suite, against a separate database |
 | `make down` / `make reset` | stop / stop and delete the data |
@@ -154,6 +167,8 @@ order by year desc;
 
 ## How it handles the awkward parts
 
+[Design decisions](docs/design.md) has the reasons behind these, and the alternatives.
+
 **Two markets, two clocks.** At 19:00 in Madrid the Spanish market has closed, but New York is
 still trading. Each market decides on its own clock which day is finished, so US prices always
 stop one day earlier, and the tests compare each market with its own latest day.
@@ -219,7 +234,8 @@ builds the Docker image and runs the DAG twice on real data.
   project's own mapping, in `dbt/seeds/sector_groups.csv`, not an official classification.
 - Yahoo Finance has no official API. This uses [yfinance](https://github.com/ranaroussi/yfinance),
   which is meant for research and personal use, and it can break when Yahoo changes something.
-- The Airflow setup is for a laptop: one container and no login. Don't put it on a public server.
+- The Airflow setup is for a laptop: one container and no login, on ports that only your own
+  machine can reach. Don't put it on a public server.
 
 ## Project layout
 
@@ -228,6 +244,8 @@ src/ibex_pipeline/   loaders (prices.py, fx.py), Spark job (spark/returns.py), c
 dbt/                 staging views, star schema, tests, and the lists of companies and markets (seeds/)
 airflow/dags/        the DAG
 docker/              the Airflow image and the warehouse's init script
+requirements/        exact Python package versions (make lock updates them)
+docs/                design decisions and charts
 tests/               Python tests and the synthetic data generator
 ```
 

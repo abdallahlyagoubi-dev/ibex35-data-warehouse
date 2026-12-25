@@ -1,4 +1,4 @@
-"""Command line: python -m ibex_pipeline {init-db, load-prices, load-fx, returns}."""
+"""Command line: python -m ibex_pipeline {init-db, load-prices, load-fx, returns, report}."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 import logging
 import sys
 from datetime import date
+from pathlib import Path
 
 from . import db
 from .config import Settings, load_markets
@@ -25,6 +26,8 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--market", choices=sorted(markets), action="append",
                            help="only this market (default: all of them)")
     sub.add_parser("returns", help="PySpark job: daily returns and rolling volatility")
+    p = sub.add_parser("report", help="draw the charts from the finished warehouse")
+    p.add_argument("--out", type=Path, required=True, help="folder for the PNG and CSV files")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -33,6 +36,12 @@ def main(argv: list[str] | None = None) -> int:
         from .spark.returns import run
 
         run(settings)
+        return 0
+
+    if args.command == "report":
+        from .report import run
+
+        run(settings, args.out)
         return 0
 
     with db.connect(settings.conninfo) as conn:
