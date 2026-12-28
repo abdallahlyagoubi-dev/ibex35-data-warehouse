@@ -9,7 +9,8 @@ Each symbol is downloaded on its own, so one failure can't spoil the others:
 Each run re-reads the last few days. After a dividend or a split Yahoo rewrites the whole
 adjusted history of that stock, so if the re-read days no longer match what is stored, the
 symbol's full history is reloaded. Otherwise old and new price bases would sit side by side
-and the join between them would look like a one-day return.
+and the join between them would look like a one-day return. The same happens when HISTORY_START
+is moved to an earlier date.
 """
 
 from __future__ import annotations
@@ -33,7 +34,11 @@ COLUMNS = {"Open": "open", "High": "high", "Low": "low", "Close": "close",
            "Adj Close": "adj_close", "Volume": "volume"}
 
 
-REBASE_TOLERANCE = 1e-4  # relative; well above float noise, below any real dividend
+# Relative change that counts as a new price base. Yahoo's prices carry noise of about 1e-7, and
+# a one-cent dividend on a $180 share moves the older prices by 6e-5.
+REBASE_TOLERANCE = 1e-5
+# A reloaded history replaces the stored one, so it has to be about as long.
+MIN_RELOADED_SHARE = 0.95
 
 
 class DownloadError(RuntimeError):
@@ -132,10 +137,17 @@ def is_rebased(frame: pd.DataFrame, stored: dict[date, tuple[float, float]]) -> 
     """True if already-loaded days came back with a different close or adjusted close."""
     for ts, close, adj in zip(frame.index, frame["close"], frame["adj_close"], strict=True):
         old = stored.get(ts.date())
-        if old and any(not math.isclose(new, was, rel_tol=REBASE_TOLERANCE)
+        if old and any(not math.isclose(new, was, rel_tol=REBASE_TOLERANCE, abs_tol=2e-6)
                        for new, was in zip((close, adj), old, strict=True)):
             return True
     return False
+
+
+def check_complete(symbol: str, frame: pd.DataFrame, stored: int) -> None:
+    """Refuse a cut-off answer: replacing the stored history with it would lose years of prices."""
+    if len(frame) < MIN_RELOADED_SHARE * stored:
+        raise DownloadError(f"{symbol}: the full history came back with {len(frame)} days, "
+                            f"but {stored} are stored")
 
 
 def load_prices(conn, settings: Settings, market: Market, *, today: date | None = None,
@@ -145,28 +157,39 @@ def load_prices(conn, settings: Settings, market: Market, *, today: date | None 
     symbols = symbols or load_symbols(settings.companies_csv, market.code)
     db.ensure_raw_schema(conn)
     last = db.last_price_dates(conn, symbols)
+    since = db.loaded_since(conn, "yahoo", symbols)
     run_id = db.new_run_id(f"prices-{market.code}")
     summary = LoadSummary()
 
     for i, symbol in enumerate(symbols):
         start = window_start(last.get(symbol), settings)
+        first_day = since.get(symbol, settings.history_start)
+        reload = symbol in last and settings.history_start < first_day
         fetch = partial(fetch_history, symbol, end=today, retries=settings.download_retries,
                         backoff=settings.retry_backoff_seconds, downloader=downloader, sleep=sleep)
         try:
-            frame = fetch(start)
-            if start > settings.history_start and is_rebased(
-                    frame, db.stored_closes(conn, symbol, start)):
-                log.info("%s: past prices changed at the source (dividend or split), "
-                         "reloading its full history", symbol)
-                start = settings.history_start
+            if reload:
+                log.info("%s: HISTORY_START is earlier than before, loading from there", symbol)
+            else:
                 frame = fetch(start)
+                reload = symbol in last and is_rebased(
+                    frame, db.stored_closes(conn, symbol, start))
+                if reload:
+                    log.info("%s: past prices changed at the source (dividend or split), "
+                             "reloading its full history", symbol)
+            if reload:
+                start = min(settings.history_start, first_day)
+                frame = fetch(start)
+                check_complete(symbol, frame, db.stored_days(conn, symbol))
         except DownloadError as exc:
             summary.failed[symbol] = str(exc)
             db.log_load(conn, run_id=run_id, source="yahoo", item=symbol, status="failed",
                         window_start=start, window_end=today, error=str(exc))
-            log.error("%s: skipped after %d attempts", symbol, settings.download_retries)
+            log.error("%s: skipped (%s)", symbol, exc)
         else:
-            n = db.upsert_prices(conn, to_rows(symbol, frame, market.currency))
+            rows = to_rows(symbol, frame, market.currency)
+            n = (db.replace_prices(conn, symbol, rows) if reload
+                 else db.upsert_prices(conn, rows))
             summary.rows += n
             summary.loaded.append(symbol)
             db.log_load(conn, run_id=run_id, source="yahoo", item=symbol, status="ok",

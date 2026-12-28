@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -118,3 +119,9 @@ def test_load_fx_is_incremental(conn, settings):
     with conn.cursor() as cur:
         cur.execute("select count(*) from raw.fx_rates")
         assert cur.fetchone()[0] == 4 * 10
+
+    # An earlier HISTORY_START: the rates start earlier too, once.
+    earlier = replace(settings, history_start=date(2025, 6, 11))
+    fx.load_fx(conn, earlier, today=DAYS[-1], get=get)
+    fx.load_fx(conn, earlier, today=DAYS[-1], get=get)
+    assert windows[2:] == ["2025-06-01", "2026-01-11"]

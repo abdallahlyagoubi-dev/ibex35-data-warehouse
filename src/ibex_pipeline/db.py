@@ -86,6 +86,15 @@ def upsert_prices(conn: psycopg.Connection, rows: Sequence[tuple]) -> int:
     return len(rows)
 
 
+def replace_prices(conn: psycopg.Connection, symbol: str, rows: Sequence[tuple]) -> int:
+    """Swap a symbol's whole history in one transaction: readers see the old one or the new one."""
+    with conn.cursor() as cur:
+        cur.execute("delete from raw.prices where symbol = %s", (symbol,))
+        cur.executemany(PRICE_UPSERT, rows)
+    conn.commit()
+    return len(rows)
+
+
 def upsert_fx(conn: psycopg.Connection, rows: Sequence[tuple]) -> int:
     if not rows:
         return 0
@@ -113,6 +122,23 @@ def stored_closes(conn: psycopg.Connection, symbol: str,
             "where symbol = %s and trade_date >= %s and close is not null "
             "and adj_close is not null", (symbol, since))
         return {d: (c, a) for d, c, a in cur.fetchall()}
+
+
+def stored_days(conn: psycopg.Connection, symbol: str) -> int:
+    with conn.cursor() as cur:
+        cur.execute("select count(*) from raw.prices where symbol = %s", (symbol,))
+        return cur.fetchone()[0]
+
+
+def loaded_since(conn: psycopg.Connection, source: str, items: Iterable[str]) -> dict[str, date]:
+    """First day ever asked for, per item. A company can be listed later than that, so its first
+    price doesn't say whether the days before it were tried."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "select item, min(window_start) from raw.load_log "
+            "where source = %s and item = any(%s) and status = 'ok' group by item",
+            (source, list(items)))
+        return dict(cur.fetchall())
 
 
 def last_fx_date(conn: psycopg.Connection, currencies: Iterable[str]) -> date | None:

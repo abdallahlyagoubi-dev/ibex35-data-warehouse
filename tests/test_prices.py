@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import numpy as np
 import pandas as pd
@@ -15,6 +15,12 @@ DAYS = business_days(date(2026, 1, 5), 20)
 FULL = yahoo_frame(DAYS, seed=6)
 MARKETS = load_markets(Settings().markets_csv)
 SPAIN, US = MARKETS["ES"], MARKETS["US"]
+
+
+def adj_closes(conn) -> list[float]:
+    with conn.cursor() as cur:
+        cur.execute("select adj_close::float8 from raw.prices order by trade_date")
+        return [r[0] for r in cur.fetchall()]
 
 
 def test_normalize_renames_and_drops_empty_rows():
@@ -119,10 +125,60 @@ def test_dividend_reloads_the_full_history(conn, settings):
     load(DAYS[10])
 
     assert requested == [date(2026, 1, 11), settings.history_start]
-    with conn.cursor() as cur:
-        cur.execute("select adj_close::float8 from raw.prices order by trade_date")
-        got = [r[0] for r in cur.fetchall()]
-    assert got == pytest.approx(after["Adj Close"].iloc[:11].tolist(), rel=1e-6)
+    assert adj_closes(conn) == pytest.approx(after["Adj Close"].iloc[:11].tolist(), rel=1e-6)
+
+
+@pytest.mark.db
+def test_a_cut_off_reload_keeps_the_stored_history(conn, settings):
+    def load(frame, reload_days=None):
+        def fake(symbol, start, end):
+            answer = frame.loc[str(start):str(end)]
+            is_reload = reload_days and start == settings.history_start
+            return answer.tail(reload_days) if is_reload else answer
+
+        return prices.load_prices(conn, settings, SPAIN, today=DAYS[-1], symbols=["SAN.MC"],
+                                  downloader=fake, sleep=lambda s: None)
+
+    load(FULL)
+    after = FULL.copy()
+    after["Adj Close"] *= 0.98
+    # Yahoo answers the reload with the last 8 days only. Storing those next to the old 12 would
+    # leave two price bases, so nothing changes until a complete answer comes.
+    assert "came back with 8 days, but 20 are stored" in load(after, 8).failed["SAN.MC"]
+    assert adj_closes(conn) == pytest.approx(FULL["Adj Close"].tolist(), rel=1e-6)
+    assert load(after).loaded == ["SAN.MC"]
+    assert adj_closes(conn) == pytest.approx(after["Adj Close"].tolist(), rel=1e-6)
+
+
+def test_a_one_cent_dividend_is_noticed_and_float_noise_is_not():
+    frame = prices.normalize(FULL)
+    stored = {ts.date(): (r.close, r.adj_close) for ts, r in frame.iterrows()}
+    assert not prices.is_rebased(frame * (1 + 1e-7), stored)
+    frame["adj_close"] *= 1 - 0.01 / 180
+    assert prices.is_rebased(frame, stored)
+
+
+@pytest.mark.db
+def test_an_earlier_history_start_loads_the_missing_years(conn, settings):
+    requested = []
+
+    def load(first_day):
+        def fake(symbol, start, end):
+            requested.append(start)
+            return FULL.loc[str(start):str(end)]
+
+        prices.load_prices(conn, replace(settings, history_start=first_day), SPAIN,
+                           today=DAYS[-1], symbols=["SAN.MC"], downloader=fake,
+                           sleep=lambda s: None)
+
+    load(DAYS[10])
+    assert len(adj_closes(conn)) == 10
+    load(date(2025, 6, 1))
+    assert len(adj_closes(conn)) == 20
+    # The first price is still later than HISTORY_START, as for a company listed after it. The
+    # days before were asked for already, so the next run is an ordinary one.
+    load(date(2025, 6, 1))
+    assert requested == [DAYS[10], date(2025, 6, 1), DAYS[-1] - timedelta(days=5)]
 
 
 @pytest.mark.db

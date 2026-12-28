@@ -114,11 +114,14 @@ def load_fx(conn, settings: Settings, *, today: date | None = None, get: Callabl
             sleep: Callable[[float], None] = time.sleep) -> int:
     today = today or date.today()
     db.ensure_raw_schema(conn)
-    last = db.last_fx_date(conn, settings.fx_currencies)
-    start = (settings.history_start - timedelta(days=LEAD_DAYS) if last is None
-             else max(settings.history_start, last - timedelta(days=settings.overlap_days)))
-    run_id = db.new_run_id("fx")
     item = "+".join(settings.fx_currencies)
+    last = db.last_fx_date(conn, settings.fx_currencies)
+    history = settings.history_start - timedelta(days=LEAD_DAYS)
+    if last is None or history < db.loaded_since(conn, "ecb", [item]).get(item, history):
+        start = history  # nothing loaded yet, or HISTORY_START is earlier than before
+    else:
+        start = max(settings.history_start, last - timedelta(days=settings.overlap_days))
+    run_id = db.new_run_id("fx")
     options = {"retries": settings.download_retries, "backoff": settings.retry_backoff_seconds,
                "get": get, "sleep": sleep}
     try:
