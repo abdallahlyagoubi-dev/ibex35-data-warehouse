@@ -17,7 +17,7 @@ run:       ## Run the pipeline now and wait for it (only the last few days are l
 	@bash scripts/wait_for_run.sh $(RUN_ID) || { $(PSQL) < scripts/checks.sql; exit 1; }
 	@cat scripts/summary.sql scripts/checks.sql | $(PSQL)
 
-status:    ## What's in the warehouse, and the latest data checks
+status:    ## What's in the warehouse, what the latest load read, and the data checks
 	@cat scripts/summary.sql scripts/checks.sql | $(PSQL)
 
 report:    ## Draw the README's charts from the warehouse into docs/charts

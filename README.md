@@ -26,27 +26,29 @@ flowchart LR
 
 The cylinders are schemas in one Postgres database.
 
-This is from a run on real data on 24 December 2026, with the history starting in 2023:
+This is from a run on real data on 28 December 2026, with the full history since 2015:
 
 ```
     market     |  index  | companies | daily_prices | first_day  |  last_day
 ---------------+---------+-----------+--------------+------------+------------
- Spain         | IBEX 35 |        35 |        35255 | 2023-01-02 | 2026-12-23
- United States | S&P 100 |       101 |        99959 | 2023-01-03 | 2026-12-23
+ Spain         | IBEX 35 |        35 |       104169 | 2015-01-02 | 2026-12-24
+ United States | S&P 100 |       101 |       296496 | 2015-01-02 | 2026-12-24
 
 Most volatile companies in each market (annualised, last 20 trading days)
- market |           company_name           | trade_date | adj_close | return_pct | return_eur_pct | volatility_20d_pct
---------+----------------------------------+------------+-----------+------------+----------------+--------------------
- ES     | Logista                          | 2026-12-23 |     37.54 |       1.30 |           1.30 |               44.1
- ES     | Grifols                          | 2026-12-23 |      9.86 |       1.71 |           1.71 |               42.0
- ES     | Solaria Energía y Medio Ambiente | 2026-12-23 |     14.24 |       0.67 |           0.67 |               41.9
- US     | Sandisk                          | 2026-12-23 |     87.32 |       1.13 |           1.24 |              110.4
- US     | Micron Technology                | 2026-12-23 |    771.03 |      -0.37 |          -0.26 |               87.0
- US     | Advanced Micro Devices           | 2026-12-23 |    487.62 |       2.52 |           2.63 |               86.4
+ market |      company_name      | trade_date | adj_close | return_pct | return_eur_pct | volatility_20d_pct
+--------+------------------------+------------+-----------+------------+----------------+--------------------
+ ES     | Logista                | 2026-12-24 |     37.00 |      -1.44 |          -1.44 |               42.4
+ ES     | Grifols                | 2026-12-24 |      9.98 |       1.24 |           1.24 |               40.5
+ ES     | ArcelorMittal          | 2026-12-24 |     57.24 |       0.32 |           0.32 |               32.6
+ US     | Sandisk                | 2026-12-24 |     87.46 |       0.17 |           0.01 |              107.9
+ US     | Advanced Micro Devices | 2026-12-24 |    481.10 |      -1.34 |          -1.49 |               86.2
+ US     | Micron Technology      | 2026-12-24 |    760.19 |      -1.41 |          -1.56 |               85.0
 ```
 
-The dollar rose about 0.1% against the euro that day, which is why the US returns are slightly higher
+The dollar fell about 0.2% against the euro that day, which is why the US returns are slightly lower
 in euros.
+
+The first run read 400,665 prices. The next one read 544, the last few days of each company.
 
 These charts are drawn from the warehouse with `make report`:
 
@@ -80,7 +82,7 @@ Java, then 12 years of prices for 136 shares.
 | Airflow | http://localhost:8080 (no login; only your own machine can open it) |
 | Warehouse | `localhost:5433`, database, user and password `ibex` |
 | `make run` | run the pipeline now; only the last few days are loaded |
-| `make status` | what's in the warehouse, and the latest data checks |
+| `make status` | what's in the warehouse, what the latest load read, and the data checks |
 | `make report` | draw the charts above from your own data |
 | `make psql` | a SQL prompt |
 | `make test` | the Python tests and the dbt unit tests; your data isn't touched |
