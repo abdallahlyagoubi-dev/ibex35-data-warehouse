@@ -24,8 +24,9 @@ report:    ## Draw the README's charts from the warehouse into docs/charts
 	@docker compose exec -T airflow /opt/pipeline-venv/bin/python -m ibex_pipeline report --out /tmp/report
 	@mkdir -p docs/charts && docker compose cp airflow:/tmp/report/. docs/charts
 
-test:      ## Run the test suite inside the container, against a separate database
+test:      ## Run the Python tests and the dbt unit tests in the container (your data isn't touched)
 	docker compose exec -T -w /opt/ibex airflow /opt/pipeline-venv/bin/python -m pytest -q -p no:cacheprovider
+	docker compose exec -T -w /opt/ibex/dbt airflow /opt/dbt-venv/bin/dbt test --resource-type unit_test --profiles-dir .
 
 psql:      ## Open a SQL prompt on the warehouse
 	docker compose exec warehouse sh -c 'psql -U $$POSTGRES_USER -d $$POSTGRES_DB'

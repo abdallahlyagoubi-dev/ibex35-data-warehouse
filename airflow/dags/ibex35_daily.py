@@ -63,7 +63,7 @@ with DAG(
     )
     dbt_test = BashOperator(
         task_id="dbt_test",
-        bash_command=f"{DBT} test {DBT_ARGS}",
+        bash_command=f"{DBT} test --exclude-resource-type unit_test {DBT_ARGS}",
         retries=0,  # a failed data test won't pass on a retry; it needs a look
         execution_timeout=timedelta(minutes=20),
     )

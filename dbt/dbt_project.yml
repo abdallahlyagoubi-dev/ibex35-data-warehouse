@@ -14,9 +14,6 @@ flags:
   send_anonymous_usage_stats: false
 
 vars:
-  # Each incremental run rebuilds the fact table's last N days, the same window the
-  # loaders re-read, so corrections from Yahoo flow through to the warehouse.
-  lookback_days: 7
   # How far back the blocking "missing trading days" test looks (calendar days).
   recent_window_days: 14
   # Fail when the newest price is older than this, or the newest exchange rate is further

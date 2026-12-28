@@ -83,7 +83,7 @@ Java, then 12 years of prices for 136 shares.
 | `make status` | what's in the warehouse, and the latest data checks |
 | `make report` | draw the charts above from your own data |
 | `make psql` | a SQL prompt |
-| `make test` | the test suite, against a separate database |
+| `make test` | the Python tests and the dbt unit tests; your data isn't touched |
 | `make down` / `make reset` | stop / stop and delete the data |
 
 No `make`? `docker compose up -d --build` does the same without the summary. To change a port,
@@ -182,13 +182,18 @@ calendar day, carrying the last ECB rate over weekends and holidays. Returns in 
 from prices already in euros, so they include what the dollar did that day.
 
 **Incremental loads.** Each run starts five days before the last loaded date and upserts, so
-late corrections replace old values and a missed day fills itself in. The dbt fact table only
-rebuilds its last week, plus any row the loader has rewritten.
+late corrections replace old values and a missed day fills itself in. The dbt fact table then
+rebuilds only the rows whose price or exchange rate is new or has changed.
+
+**Index changes.** Both indices swap companies a few times a year. After editing
+`dbt/seeds/companies.csv`, the next run loads the newcomer's full history and removes the company
+that left from the fact table.
 
 **Dividends and splits.** After one, Yahoo rewrites the stock's entire adjusted price history.
 Loading only new days would leave two price bases side by side, and the gap would look like a
 one-day return. The loader compares the days it re-reads with what is stored, and reloads that
-company's full history when they differ.
+company's full history when they differ. If the reload comes back cut off, the stored history
+stays as it was.
 
 **Failed downloads.** Each company is downloaded on its own and retried with a growing pause.
 If it still fails, it's logged in `raw.load_log` and skipped, so one bad symbol doesn't block
@@ -220,6 +225,10 @@ dbt runs 58 checks on every load, and Spark only starts if they pass:
 
 Every result is kept in `quality.test_results`, and each run ends by printing the checks that
 warned or failed, so a warning doesn't stay buried in the Airflow logs.
+
+Those checks say whether the data is sound. Four dbt unit tests say whether the SQL is right, on
+small inputs with the expected output written by hand: exchange rates over a weekend, trading
+days, currency conversion, and which rows an incremental run rebuilds.
 
 The Python tests cover the loaders, the retry logic, dividends, and the return and volatility
 maths. CI runs all of it on synthetic data on every push. A second workflow, *Full stack*,

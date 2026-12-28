@@ -32,11 +32,19 @@ in Madrid and New York on the same day.
 - **The loader** starts five days before the last date it has and *upserts*: it inserts new rows and
   overwrites existing ones. Running it twice gives the same result as running it once, so a retry
   is always safe.
-- **The fact table** rebuilds its last seven days, plus any row the loader has rewritten since the
-  last run. The second part matters after a dividend, when a company's whole history changes.
+- **The fact table** compares every row with the price and exchange rate it was built from, and
+  rebuilds only those that are new or have changed. Rows whose company or day no longer exists in
+  the source are deleted.
 
 *Why not just append new days?* Late corrections would never arrive, and a day missed because the
 laptop was off would stay missing.
+
+*Why not rebuild the last seven days?* That was the first version, and it's the usual pattern. It
+goes wrong when something older changes: after an ECB outage of ten days, the first rows kept the
+wrong exchange rate for good, and a company that left the index kept its rows and failed the tests.
+
+*Where it stops working:* comparing 400,000 rows takes about two seconds. At hundreds of millions
+the comparison itself would need a limit, by date partition for example.
 
 ## Reloading a company after a dividend or a split
 
@@ -44,6 +52,9 @@ Yahoo's adjusted prices are rewritten all the way back whenever a company pays a
 only the new days and the table holds two different price bases, with a fake jump where they meet.
 Each run therefore compares the days it re-reads with what is stored. If they differ, that company's
 full history is loaded again.
+
+The reload replaces the stored history in one transaction, and only if it's about as long. A
+source that answers with half the days would otherwise cost years of prices without any error.
 
 ## When a download fails
 
@@ -59,7 +70,11 @@ A check fails the run when the numbers downstream would be wrong: duplicate rows
 a missing exchange rate, stale data. It only warns when the source is odd but the result is still
 usable, such as a gap in 2016. Spark doesn't start unless every blocking check has passed.
 
-Results are kept in `quality.test_results`, so it's possible to see when a problem began.
+These are *data tests*: they run every day, on real data. The *unit tests* are different. They run
+in CI, on a few rows made up for the purpose, and check that the SQL does what it should in cases
+that real data may not contain today.
+
+Results of the daily checks are kept in `quality.test_results`, so it's possible to see when a problem began.
 
 ## Finding trading days from the data
 

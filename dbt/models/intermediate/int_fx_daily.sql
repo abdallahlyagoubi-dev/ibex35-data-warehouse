@@ -21,7 +21,7 @@ filled as (
     from rates r
     cross join lateral generate_series(
         r.rate_date,
-        coalesce(r.next_rate_date - 1, greatest(current_date, r.rate_date)),
+        coalesce(r.next_rate_date - 1, greatest({{ today() }}, r.rate_date)),
         interval '1 day'
     ) as d (day)
 )

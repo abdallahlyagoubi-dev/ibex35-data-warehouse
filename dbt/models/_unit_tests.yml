@@ -1,0 +1,142 @@
+version: 2
+
+# Small made-up inputs with the expected output written by hand. The data tests say whether today's
+# data is sound; these say whether the SQL is right. They don't read or write the warehouse's data.
+unit_tests:
+  - name: rates_are_carried_over_days_without_one
+    description: Friday's rate covers the weekend, the last one runs to today, and the euro is always 1.
+    model: int_fx_daily
+    overrides:
+      macros:
+        today: "date '2026-01-07'"
+    given:
+      - input: ref('stg_fx_rates')
+        rows:
+          - {currency_code: USD, rate_date: 2026-01-02, units_per_eur: 1.10}
+          - {currency_code: USD, rate_date: 2026-01-05, units_per_eur: 1.20}
+    expect:
+      rows:
+        - {currency_code: USD, date_day: 2026-01-02, units_per_eur: 1.10, rate_date: 2026-01-02}
+        - {currency_code: USD, date_day: 2026-01-03, units_per_eur: 1.10, rate_date: 2026-01-02}
+        - {currency_code: USD, date_day: 2026-01-04, units_per_eur: 1.10, rate_date: 2026-01-02}
+        - {currency_code: USD, date_day: 2026-01-05, units_per_eur: 1.20, rate_date: 2026-01-05}
+        - {currency_code: USD, date_day: 2026-01-06, units_per_eur: 1.20, rate_date: 2026-01-05}
+        - {currency_code: USD, date_day: 2026-01-07, units_per_eur: 1.20, rate_date: 2026-01-05}
+        - {currency_code: EUR, date_day: 2026-01-02, units_per_eur: 1, rate_date: 2026-01-02}
+        - {currency_code: EUR, date_day: 2026-01-03, units_per_eur: 1, rate_date: 2026-01-03}
+        - {currency_code: EUR, date_day: 2026-01-04, units_per_eur: 1, rate_date: 2026-01-04}
+        - {currency_code: EUR, date_day: 2026-01-05, units_per_eur: 1, rate_date: 2026-01-05}
+        - {currency_code: EUR, date_day: 2026-01-06, units_per_eur: 1, rate_date: 2026-01-06}
+        - {currency_code: EUR, date_day: 2026-01-07, units_per_eur: 1, rate_date: 2026-01-07}
+
+  - name: a_trading_day_needs_half_of_the_listed_companies
+    description: >
+      Three companies, one of them listed on the 6th. One price out of two is enough on the 5th,
+      one out of three isn't on the 7th, and a Saturday never counts.
+    model: market_calendar
+    given:
+      - input: ref('dim_market')
+        rows: [{market_key: es}]
+      - input: ref('dim_company')
+        rows:
+          - {company_key: a, market_key: es, symbol: A}
+          - {company_key: b, market_key: es, symbol: B}
+          - {company_key: c, market_key: es, symbol: C}
+      - input: ref('dim_date')
+        rows:
+          - {date_key: 20260102, date_day: 2026-01-02, is_weekend: false}
+          - {date_key: 20260105, date_day: 2026-01-05, is_weekend: false}
+          - {date_key: 20260106, date_day: 2026-01-06, is_weekend: false}
+          - {date_key: 20260107, date_day: 2026-01-07, is_weekend: false}
+          - {date_key: 20260110, date_day: 2026-01-10, is_weekend: true}
+      - input: ref('stg_prices')
+        rows:
+          - {symbol: A, trade_date: 2026-01-02}
+          - {symbol: B, trade_date: 2026-01-02}
+          - {symbol: A, trade_date: 2026-01-05}
+          - {symbol: A, trade_date: 2026-01-06}
+          - {symbol: B, trade_date: 2026-01-06}
+          - {symbol: C, trade_date: 2026-01-06}
+          - {symbol: A, trade_date: 2026-01-07}
+          - {symbol: A, trade_date: 2026-01-10}
+          - {symbol: B, trade_date: 2026-01-10}
+          - {symbol: C, trade_date: 2026-01-10}
+    expect:
+      rows:
+        - {date_key: 20260102, companies_listed: 2, companies_priced: 2, is_trading_day: true}
+        - {date_key: 20260105, companies_listed: 2, companies_priced: 1, is_trading_day: true}
+        - {date_key: 20260106, companies_listed: 3, companies_priced: 3, is_trading_day: true}
+        - {date_key: 20260107, companies_listed: 3, companies_priced: 1, is_trading_day: false}
+        - {date_key: 20260110, companies_listed: 3, companies_priced: 3, is_trading_day: false}
+
+  - name: closes_are_converted_to_euros_and_dollars
+    model: fact_daily_prices
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('stg_prices')
+        rows:
+          - {symbol: SAN.MC, trade_date: 2026-01-05, close_price: 10, currency_code: EUR}
+          - {symbol: AAPL, trade_date: 2026-01-05, close_price: 240, currency_code: USD}
+      - input: ref('dim_company')
+        rows:
+          - {company_key: san, symbol: SAN.MC}
+          - {company_key: aapl, symbol: AAPL}
+      - input: ref('dim_date')
+        rows: [{date_key: 20260105, date_day: 2026-01-05}]
+      - input: ref('dim_currency')
+        rows:
+          - {currency_key: eur, currency_code: EUR}
+          - {currency_key: usd, currency_code: USD}
+      - input: ref('int_fx_daily')
+        rows:
+          - {currency_code: EUR, date_day: 2026-01-05, units_per_eur: 1}
+          - {currency_code: USD, date_day: 2026-01-05, units_per_eur: 1.20}
+    expect:
+      rows:
+        - {company_key: san, currency_key: eur, close_price: 10, close_price_eur: '10.0000', close_price_usd: '12.0000'}
+        - {company_key: aapl, currency_key: usd, close_price: 240, close_price_eur: '200.0000', close_price_usd: '240.000000'}
+
+  - name: an_incremental_run_rebuilds_only_what_changed
+    description: >
+      Of four days, the unchanged one is left alone. Rebuilt are the one with a new
+      price, the one whose exchange rate arrived late, and the one that isn't there yet.
+    model: fact_daily_prices
+    overrides:
+      macros:
+        is_incremental: true
+        built_without: false
+    given:
+      - input: ref('stg_prices')
+        rows:
+          - {symbol: AAPL, trade_date: 2026-01-05, close_price: 100, currency_code: USD, loaded_at: 2026-01-05 19:00:00+00}
+          - {symbol: AAPL, trade_date: 2026-01-06, close_price: 111, currency_code: USD, loaded_at: 2026-01-08 19:00:00+00}
+          - {symbol: AAPL, trade_date: 2026-01-07, close_price: 120, currency_code: USD, loaded_at: 2026-01-07 19:00:00+00}
+          - {symbol: AAPL, trade_date: 2026-01-08, close_price: 130, currency_code: USD, loaded_at: 2026-01-08 19:00:00+00}
+      - input: ref('dim_company')
+        rows: [{company_key: aapl, symbol: AAPL}]
+      - input: ref('dim_date')
+        rows:
+          - {date_key: 20260105, date_day: 2026-01-05}
+          - {date_key: 20260106, date_day: 2026-01-06}
+          - {date_key: 20260107, date_day: 2026-01-07}
+          - {date_key: 20260108, date_day: 2026-01-08}
+      - input: ref('dim_currency')
+        rows: [{currency_key: usd, currency_code: USD}]
+      - input: ref('int_fx_daily')
+        rows:
+          - {currency_code: USD, date_day: 2026-01-05, units_per_eur: 1.10}
+          - {currency_code: USD, date_day: 2026-01-06, units_per_eur: 1.10}
+          - {currency_code: USD, date_day: 2026-01-07, units_per_eur: 1.20}
+          - {currency_code: USD, date_day: 2026-01-08, units_per_eur: 1.25}
+      - input: this
+        rows:
+          - {company_key: aapl, date_key: 20260105, usd_per_eur: 1.10, local_per_eur: 1.10, loaded_at: 2026-01-05 19:00:00+00}
+          - {company_key: aapl, date_key: 20260106, usd_per_eur: 1.10, local_per_eur: 1.10, loaded_at: 2026-01-06 19:00:00+00}
+          - {company_key: aapl, date_key: 20260107, usd_per_eur: 1.10, local_per_eur: 1.10, loaded_at: 2026-01-07 19:00:00+00}
+    expect:
+      rows:
+        - {date_key: 20260106, close_price: 111, close_price_eur: '100.9091'}
+        - {date_key: 20260107, close_price: 120, close_price_eur: '100.0000'}
+        - {date_key: 20260108, close_price: 130, close_price_eur: '104.0000'}
